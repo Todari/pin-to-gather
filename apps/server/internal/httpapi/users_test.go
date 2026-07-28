@@ -5,11 +5,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi"
 	"github.com/Todari/pin-to-gather/apps/server/internal/testdb"
+	"github.com/Todari/pin-to-gather/apps/server/internal/ws"
 )
 
 type userPayload struct {
@@ -24,7 +26,7 @@ type userPayload struct {
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	pool := testdb.New(t)
-	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, db.New(pool))
+	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, db.New(pool), ws.NewManager(time.Minute))
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 	return ts

@@ -4,13 +4,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi"
+	"github.com/Todari/pin-to-gather/apps/server/internal/ws"
 )
 
 func TestHealthz(t *testing.T) {
-	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, nil)
+	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, nil, ws.NewManager(time.Minute))
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 

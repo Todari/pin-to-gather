@@ -15,6 +15,7 @@ import (
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi"
+	"github.com/Todari/pin-to-gather/apps/server/internal/ws"
 )
 
 func main() {
@@ -30,7 +31,8 @@ func main() {
 	}
 	defer pool.Close()
 
-	srv := httpapi.NewServer(cfg, db.New(pool))
+	hubs := ws.NewManager(60 * time.Second)
+	srv := httpapi.NewServer(cfg, db.New(pool), hubs)
 
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -54,5 +56,6 @@ func main() {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(shutdownCtx)
+	hubs.Shutdown()
 	log.Println("서버 종료")
 }

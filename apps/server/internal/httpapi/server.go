@@ -6,19 +6,34 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+	"github.com/gorilla/websocket"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi/respond"
+	"github.com/Todari/pin-to-gather/apps/server/internal/ws"
 )
 
 type Server struct {
-	cfg config.Config
-	q   *db.Queries
+	cfg      config.Config
+	q        *db.Queries
+	hubs     *ws.Manager
+	upgrader websocket.Upgrader
 }
 
-func NewServer(cfg config.Config, q *db.Queries) *Server {
-	return &Server{cfg: cfg, q: q}
+func NewServer(cfg config.Config, q *db.Queries, hubs *ws.Manager) *Server {
+	return &Server{
+		cfg:  cfg,
+		q:    q,
+		hubs: hubs,
+		upgrader: websocket.Upgrader{
+			Subprotocols: []string{wsSubprotocol},
+			CheckOrigin: func(r *http.Request) bool {
+				origin := r.Header.Get("Origin")
+				return origin == "" || origin == cfg.CORSOrigin
+			},
+		},
+	}
 }
 
 func (s *Server) Router() http.Handler {
@@ -51,6 +66,8 @@ func (s *Server) Router() http.Handler {
 			r.Get("/boards/{boardID}", s.handleGetBoard)
 		})
 	})
+
+	r.Get("/ws/boards/{boardID}", s.handleWS)
 
 	return r
 }

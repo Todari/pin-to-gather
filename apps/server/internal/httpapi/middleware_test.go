@@ -4,11 +4,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi"
 	"github.com/Todari/pin-to-gather/apps/server/internal/testdb"
+	"github.com/Todari/pin-to-gather/apps/server/internal/ws"
 )
 
 func get(t *testing.T, url, token string) *http.Response {
@@ -43,7 +45,7 @@ func TestRequireUser(t *testing.T) {
 func TestRequireUserDBError(t *testing.T) {
 	pool := testdb.New(t)
 	pool.Close()
-	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, db.New(pool))
+	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, db.New(pool), ws.NewManager(time.Minute))
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 
