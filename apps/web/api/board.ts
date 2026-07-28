@@ -2,9 +2,9 @@ import {http} from '@utils/http';
 import {API_BASE_URL} from './config';
 import {Board} from '@type/model';
 
-export interface PostBoardRequest {
+export type PostBoardRequest = {
   title: string;
-}
+};
 
 export type PostBoardResponse = Board;
 
