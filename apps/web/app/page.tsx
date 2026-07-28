@@ -7,10 +7,9 @@ import {useRequestPostBoard} from '@hooks/useRequestPostBoard';
 
 export default function MainPage() {
   const [boardTitle, setBoardTitle] = useState<string>('');
-  const [errorMessage, setErrorMessage] = useState<string>('');
   const router = useRouter();
 
-  const {mutate: postBoard, data, isSuccess, isError, error} = useRequestPostBoard();
+  const {mutate: postBoard, data, isSuccess} = useRequestPostBoard();
 
   const handleBoardTitleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     setBoardTitle(event.target.value);
@@ -22,14 +21,10 @@ export default function MainPage() {
   };
 
   useEffect(() => {
-    console.log(data, error);
     if (isSuccess) {
       router.push(`/${data?.uuid}`);
     }
-    if (isError) {
-      setErrorMessage(error.message);
-    }
-  }, [isSuccess, data, isError, error]);
+  }, [isSuccess, data, router]);
 
   return (
     <Container maxW={480}>
