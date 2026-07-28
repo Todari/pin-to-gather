@@ -214,6 +214,15 @@ func TestIdleShutdown(t *testing.T) {
 	}
 }
 
+func TestRegisterAfterShutdownRejected(t *testing.T) {
+	m := NewManager(time.Minute)
+	m.Shutdown()
+	c := NewClient(nil, user("u1"))
+	if m.Register("b1", c) != nil {
+		t.Fatal("Shutdown 이후 Register는 nil이어야 함")
+	}
+}
+
 func TestManagerIdleRaceRetry(t *testing.T) {
 	m := NewManager(30 * time.Millisecond)
 	c1 := NewClient(nil, user("u1"))

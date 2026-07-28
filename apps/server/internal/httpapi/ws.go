@@ -68,6 +68,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		return // Upgrade가 이미 에러 응답을 썼다
 	}
 	client := ws.NewClient(conn, toUser(u))
-	s.hubs.Register(boardID, client)
+	if s.hubs.Register(boardID, client) == nil {
+		_ = conn.Close() // 서버 종료 중 — 등록 거부
+		return
+	}
 	client.Run()
 }

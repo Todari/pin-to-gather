@@ -10,6 +10,7 @@ type Manager struct {
 	mu          sync.Mutex
 	hubs        map[string]*Hub
 	idleTimeout time.Duration
+	stopped     bool
 }
 
 func NewManager(idleTimeout time.Duration) *Manager {
@@ -19,6 +20,9 @@ func NewManager(idleTimeout time.Duration) *Manager {
 func (m *Manager) get(boardID string) *Hub {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.stopped {
+		return nil
+	}
 	if h, ok := m.hubs[boardID]; ok {
 		return h
 	}
@@ -35,9 +39,13 @@ func (m *Manager) removeIdle(boardID string) {
 }
 
 // Register는 유휴 종료 직전의 허브를 잡는 레이스를 재시도로 흡수한다.
+// Shutdown 이후에는 nil을 돌려준다 — 호출자가 연결을 닫아야 한다.
 func (m *Manager) Register(boardID string, c *Client) *Hub {
 	for {
 		h := m.get(boardID)
+		if h == nil {
+			return nil
+		}
 		c.hub = h
 		if h.Register(c) {
 			return h
@@ -49,6 +57,7 @@ func (m *Manager) Register(boardID string, c *Client) *Hub {
 // Shutdown은 모든 허브를 닫는다 (클라이언트 send가 닫히며 writePump가 Close 프레임 송신).
 func (m *Manager) Shutdown() {
 	m.mu.Lock()
+	m.stopped = true
 	hubs := make([]*Hub, 0, len(m.hubs))
 	for _, h := range m.hubs {
 		hubs = append(hubs, h)
