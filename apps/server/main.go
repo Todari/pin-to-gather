@@ -32,7 +32,13 @@ func main() {
 
 	srv := httpapi.NewServer(cfg, db.New(pool))
 
-	httpSrv := &http.Server{Addr: ":" + cfg.Port, Handler: srv.Router()}
+	httpSrv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           srv.Router(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
