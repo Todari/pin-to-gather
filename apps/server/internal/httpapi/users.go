@@ -7,21 +7,11 @@ import (
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi/respond"
 	"github.com/Todari/pin-to-gather/apps/server/internal/identity"
+	"github.com/Todari/pin-to-gather/apps/server/protocol"
 )
 
-type userDTO struct {
-	ID       string `json:"id"`
-	Nickname string `json:"nickname"`
-	Color    string `json:"color"`
-}
-
-func toUserDTO(u db.User) userDTO {
-	return userDTO{ID: u.ID, Nickname: u.Nickname, Color: u.Color}
-}
-
-type createUserResponse struct {
-	User  userDTO `json:"user"`
-	Token string  `json:"token"`
+func toUser(u db.User) protocol.User {
+	return protocol.User{ID: u.ID, Nickname: u.Nickname, Color: u.Color}
 }
 
 func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
@@ -39,5 +29,5 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		respond.Error(w, http.StatusInternalServerError, "유저 생성에 실패했습니다")
 		return
 	}
-	respond.JSON(w, http.StatusCreated, createUserResponse{User: toUserDTO(u), Token: token})
+	respond.JSON(w, http.StatusCreated, protocol.CreateUserResponse{User: toUser(u), Token: token})
 }

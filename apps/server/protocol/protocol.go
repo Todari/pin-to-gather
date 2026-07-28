@@ -2,6 +2,20 @@
 // pnpm --filter server generate  →  packages/protocol/src/generated.ts
 package protocol
 
+// 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+const (
+	TypeViewport   = "viewport"
+	TypeCursor     = "cursor"
+	TypeWelcome    = "welcome"
+	TypeUserJoined = "user_joined"
+	TypeUserLeft   = "user_left"
+)
+
+// Envelope는 수신 메시지의 타입 판별에만 쓴다.
+type Envelope struct {
+	Type string `json:"type"`
+}
+
 type LatLng struct {
 	Lat float64 `json:"lat"`
 	Lng float64 `json:"lng"`

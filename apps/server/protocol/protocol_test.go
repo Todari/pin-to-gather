@@ -3,6 +3,7 @@ package protocol_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/Todari/pin-to-gather/apps/server/protocol"
 )
@@ -33,5 +34,29 @@ func TestWireFormat(t *testing.T) {
 	want = `{"type":"cursor","userId":"u1","pos":{"lat":37.5,"lng":127}}`
 	if got != want {
 		t.Fatalf("CursorOut = %s, want %s", got, want)
+	}
+}
+
+func TestBoardWireFormat(t *testing.T) {
+	at := time.Date(2026, 7, 28, 0, 0, 0, 0, time.UTC)
+	got := marshal(t, protocol.Board{
+		ID: "b1", Title: "제주", CreatedAt: at, UpdatedAt: at,
+		Members: []protocol.BoardMember{},
+	})
+	want := `{"id":"b1","title":"제주","createdAt":"2026-07-28T00:00:00Z","updatedAt":"2026-07-28T00:00:00Z","members":[]}`
+	if got != want {
+		t.Fatalf("Board = %s, want %s", got, want)
+	}
+}
+
+func TestWelcomeEmptyParticipants(t *testing.T) {
+	got := marshal(t, protocol.Welcome{
+		Type:         protocol.TypeWelcome,
+		Self:         protocol.User{ID: "u1", Nickname: "n", Color: "#FFFFFF"},
+		Participants: []protocol.PresenceEntry{},
+	})
+	want := `{"type":"welcome","self":{"id":"u1","nickname":"n","color":"#FFFFFF"},"participants":[]}`
+	if got != want {
+		t.Fatalf("Welcome = %s, want %s", got, want)
 	}
 }

@@ -3,12 +3,60 @@
 // 재생성: pnpm --filter server generate
 
 //////////
+// source: dto.go
+
+export interface CreateUserResponse {
+  user: User;
+  token: string;
+}
+export interface BoardMember {
+  id: string;
+  nickname: string;
+  color: string;
+  joinedAt: string;
+  lastSeenAt: string;
+}
+export interface Board {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  members: BoardMember[];
+}
+
+//////////
 // source: protocol.go
 /*
 Package protocol은 WS 메시지의 정본이다. TS 타입은 tygo로 생성된다:
 pnpm --filter server generate  →  packages/protocol/src/generated.ts
 */
 
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypeViewport = "viewport";
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypeCursor = "cursor";
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypeWelcome = "welcome";
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypeUserJoined = "user_joined";
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypeUserLeft = "user_left";
+/**
+ * Envelope는 수신 메시지의 타입 판별에만 쓴다.
+ */
+export interface Envelope {
+  type: string;
+}
 export interface LatLng {
   lat: number /* float64 */;
   lng: number /* float64 */;

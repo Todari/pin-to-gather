@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -13,23 +12,8 @@ import (
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi/respond"
+	"github.com/Todari/pin-to-gather/apps/server/protocol"
 )
-
-type memberDTO struct {
-	ID         string    `json:"id"`
-	Nickname   string    `json:"nickname"`
-	Color      string    `json:"color"`
-	JoinedAt   time.Time `json:"joinedAt"`
-	LastSeenAt time.Time `json:"lastSeenAt"`
-}
-
-type boardDTO struct {
-	ID        string      `json:"id"`
-	Title     string      `json:"title"`
-	CreatedAt time.Time   `json:"createdAt"`
-	UpdatedAt time.Time   `json:"updatedAt"`
-	Members   []memberDTO `json:"members"`
-}
 
 func (s *Server) handleCreateBoard(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -84,14 +68,14 @@ func (s *Server) writeBoard(w http.ResponseWriter, r *http.Request, status int, 
 		respond.Error(w, http.StatusInternalServerError, "참여자 조회에 실패했습니다")
 		return
 	}
-	members := make([]memberDTO, 0, len(rows))
+	members := make([]protocol.BoardMember, 0, len(rows))
 	for _, m := range rows {
-		members = append(members, memberDTO{
+		members = append(members, protocol.BoardMember{
 			ID: m.ID, Nickname: m.Nickname, Color: m.Color,
 			JoinedAt: m.JoinedAt, LastSeenAt: m.LastSeenAt,
 		})
 	}
-	respond.JSON(w, status, boardDTO{
+	respond.JSON(w, status, protocol.Board{
 		ID: board.ID, Title: board.Title,
 		CreatedAt: board.CreatedAt, UpdatedAt: board.UpdatedAt,
 		Members: members,
