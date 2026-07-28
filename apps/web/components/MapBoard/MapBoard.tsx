@@ -50,6 +50,7 @@ export function MapBoard({boardUuid, userId, ref: mapRef}: Props) {
     naver.maps.Event.addListener(map, 'bounds_changed', () => {
       handleChangeMapInfo();
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -76,6 +77,7 @@ export function MapBoard({boardUuid, userId, ref: mapRef}: Props) {
           ),
         );
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages]);
 
   useEffect(() => {

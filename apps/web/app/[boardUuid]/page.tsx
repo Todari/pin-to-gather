@@ -14,15 +14,11 @@ export default function BoardPage() {
   const boardUuid = useParams().boardUuid as string;
   const userId = '3';
   // const userId = crypto.randomUUID();
-  const [query, setQuery] = useState<string>('');
+  const [query] = useState<string>('');
   const mapRef = useRef<NaverMap | null>(null);
 
-  const handleChangeQuery = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setQuery(e.target.value);
-  };
-
   //TODO: header에서의 검색 결과와 동기화 하기
-  const {data, isLoading} = useRequestGetLocalSearch(query);
+  const {data} = useRequestGetLocalSearch(query);
 
   const markers = useRef<naver.maps.Marker[]>([]);
 

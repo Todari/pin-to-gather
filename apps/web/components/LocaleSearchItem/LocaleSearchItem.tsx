@@ -1,7 +1,5 @@
-import {QUERY_KEY} from '@constants/queryKey';
 import {useRequestGetLocalSearch} from '@hooks/useRequestGetLocalSearch';
 import {VStack, Text} from '@pin-to-gather/ui';
-import {useQuery} from '@tanstack/react-query';
 import {LocalItem} from '@type/model';
 
 interface ListProps {
