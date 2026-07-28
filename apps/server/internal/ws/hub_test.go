@@ -131,6 +131,21 @@ func TestMultiTabLeave(t *testing.T) {
 	tabB := join(t, h, user("u2")) // 같은 유저 두 번째 탭 — user_joined 없어야 함
 	recv(t, tabB)
 
+	// self-echo 방지: 같은 유저(u2)의 tabA가 보낸 뷰포트는 다른 유저(c1)에게는 가고
+	// 같은 유저의 다른 탭(tabB)에는 가면 안 된다. broadcastExcept가 연결이 아닌
+	// 유저 단위로 제외해야 하는 이유.
+	vp, _ := json.Marshal(protocol.ViewportIn{
+		Type:   protocol.TypeViewport,
+		Bounds: protocol.Bounds{MinLat: 33, MinLng: 126, MaxLat: 34, MaxLng: 127},
+		Zoom:   10,
+	})
+	h.Inbound(tabA, vp)
+	vpTyp, vpData := recv(t, c1)
+	if vpTyp != protocol.TypeViewport {
+		t.Fatalf("c1이 뷰포트 릴레이를 받아야 함: %s", vpData)
+	}
+	recvNothing(t, tabB) // 같은 유저의 다른 탭은 자기 자신의 뷰포트를 받으면 안 됨
+
 	h.Unregister(tabA)
 	recvNothing(t, c1) // 아직 연결이 남았으므로 user_left 없음
 
@@ -155,31 +170,18 @@ func TestSlowClientKick(t *testing.T) {
 	for i := 0; i < sendBufferSize+2; i++ {
 		h.Inbound(fast, cur)
 	}
-	// 허브가 66건을 모두 처리해 킥 여부를 결정할 시간을 준다. 이 대기 없이 바로
-	// 아래 drain 루프를 돌리면 항상 대기 중인 수신자가 되어 허브의 논블로킹 송신이
-	// 매번 성공해버리므로(버퍼가 절대 가득 차지 않음) 느린 클라이언트가 영영 킥되지
-	// 않는다 — 허브 동작이 아니라 이 테스트의 동시성 경합이 원인.
-	time.Sleep(200 * time.Millisecond)
-
-	// slow의 send가 결국 닫혀야 한다 (버퍼에 쌓인 것 소진 후 closed)
-	deadline := time.After(2 * time.Second)
-	for {
-		select {
-		case _, ok := <-slow.send:
-			if !ok {
-				goto kicked
-			}
-		case <-deadline:
-			t.Fatal("느린 클라이언트가 제거되지 않음")
-		}
-	}
-kicked:
-	// fast는 u1의 user_left를 받는다
-	typ, data := recv(t, fast)
-	if typ != protocol.TypeUserLeft {
+	// slow는 킥될 때까지 읽지 않는다 — 읽으면 허브의 논블로킹 송신이 매번 성공해
+	// 버퍼가 차지 않는다. 킥은 fast가 받는 user_left로 관찰한다(허브가 send를
+	// 닫은 뒤에 브로드캐스트하므로 순서가 보장된다).
+	if typ, data := recv(t, fast); typ != protocol.TypeUserLeft {
 		t.Fatalf("user_left 기대: %s", data)
 	}
-	_ = data
+	// 킥됐으므로 남은 버퍼를 소진하면 closed가 나온다.
+	for {
+		if _, ok := <-slow.send; !ok {
+			break
+		}
+	}
 }
 
 func TestIdleShutdown(t *testing.T) {

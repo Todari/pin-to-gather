@@ -194,7 +194,7 @@ func (h *Hub) broadcast(msg []byte) {
 
 func (h *Hub) broadcastExcept(except *Client, msg []byte) {
 	for c := range h.clients {
-		if c != except {
+		if c.user.ID != except.user.ID { // 연결이 아니라 유저 단위 제외 (멀티탭 self-echo 방지)
 			h.sendOrKick(c, msg)
 		}
 	}
