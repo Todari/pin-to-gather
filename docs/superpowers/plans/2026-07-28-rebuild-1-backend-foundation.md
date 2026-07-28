@@ -1584,3 +1584,32 @@ git commit -m "feat: WS 프로토콜 정본과 tygo 타입 생성 파이프라�
 
 - **Plan 2 — 실시간 허브 + 장소·핀 API**: `internal/ws/` 허브(HubManager/Hub/Client, ping·pong, 멀티탭), WS 접속 시 `UpsertBoardMember`, Places 프록시·30일 캐시, pins/favorites/search API + `SearchActivity`/`PinUpserted`/`FavoriteChanged` 프로토콜 확장
 - **Plan 3 — 프론트엔드 + E2E·CI**: `apps/web` 재작성(@vis.gl/react-google-maps, zustand, TanStack Query), Playwright 스모크, GitHub Actions
+
+---
+
+## 실행 결과 및 Plan 2 인계 (2026-07-28 실행 완료)
+
+7개 태스크 전부 구현·리뷰 완료, 최종 브랜치 리뷰(With fixes) 후 수정 웨이브까지 반영.
+실행 중 확정된 일탈: DB 호스트 포트 5436(로컬 5432-5435 점유), go 툴체인 1.25.7(goose 요구),
+macOS sqlc 코드젠은 `CGO_CFLAGS="-DHAVE_STRCHRNUL"` 필요(apps/server/README.md 참고).
+
+### Plan 2 작성 전 스펙 결정 필요 (사용자)
+
+1. **REST DTO의 단일 소스 편입**: 스펙은 "WS 메시지·API DTO의 TS 타입 자동 생성"을 명시하나
+   현 구현은 WS 프로토콜만 tygo 대상. REST DTO(userDTO/boardDTO 등)를 tygo 스캔 패키지로
+   옮길지, 스펙을 "WS만"으로 개정할지 결정.
+2. **WS 인증 토큰 전달 방식**: 스펙의 `?token=` 쿼리스트링은 chi Logger가 URL째 기록해
+   토큰이 로그에 적재됨. 헤더/서브프로토콜 전달 또는 로거 redact로 스펙 수정 필요.
+
+### Plan 2 착수 체크리스트 (최종 리뷰에서 도출)
+
+- 프로토콜 슬라이스 필드는 항상 빈 슬라이스로 초기화(nil→JSON null 방지), Welcome 빈 참여자
+  와이어 테스트 포함. 새 메시지 타입마다 와이어 포맷 테스트 추가.
+- UpsertBoardMember 경로 첫 수정 시 CreateBoard와 트랜잭션 래핑(WithTx 이미 생성돼 있음).
+- protocol Type 필드 상수화(protocol.TypeViewport 등).
+- path param은 핸들러 진입 시 uuid.Parse 선검증(handleGetBoard 패턴 유지).
+- CI 구성 시: turbo build outputs에 apps/server `bin/**`, packages/protocol lint/check-types 편입,
+  check:protocol의 diff 경로에 internal/db 생성물 포함.
+- 스키마 후속: FK 보조 인덱스(pins.place_id 등), boards.updated_at 갱신 정책.
+- sqlc 널러블 컬럼(Pin.PinnedBy 등)은 pgtype 타입으로 생성됨 — DTO 매핑 시 인지.
+- DB 테스트 규칙: t.Parallel 금지, go test -p 1 유지 (testdb.go 주석 참고).
