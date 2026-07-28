@@ -18,7 +18,7 @@ const defaultTheme: Theme = {
 const ThemeContext = createContext<ThemeContextProps | undefined>(undefined);
 
 export const DesignProvider: React.FC<{children: ReactNode}> = ({children}) => {
-  const [theme, _] = useState<Theme>(defaultTheme);
+  const [theme] = useState<Theme>(defaultTheme);
   return (
     <ThemeContext.Provider value={{theme}}>
       <Global styles={GlobalStyle} />
