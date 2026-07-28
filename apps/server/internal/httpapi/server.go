@@ -9,6 +9,7 @@ import (
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
+	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi/respond"
 )
 
 type Server struct {
@@ -40,6 +41,13 @@ func (s *Server) Router() http.Handler {
 
 	r.Route("/api", func(r chi.Router) {
 		r.Post("/users", s.handleCreateUser)
+
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireUser)
+			r.Get("/me", func(w http.ResponseWriter, req *http.Request) {
+				respond.JSON(w, http.StatusOK, toUserDTO(userFrom(req.Context())))
+			})
+		})
 	})
 
 	return r
