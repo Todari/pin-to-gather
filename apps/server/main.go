@@ -30,7 +30,7 @@ func main() {
 	}
 	defer pool.Close()
 
-	srv := httpapi.NewServer(cfg)
+	srv := httpapi.NewServer(cfg, db.New(pool))
 
 	httpSrv := &http.Server{Addr: ":" + cfg.Port, Handler: srv.Router()}
 

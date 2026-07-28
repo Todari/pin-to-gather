@@ -8,14 +8,16 @@ import (
 	"github.com/go-chi/cors"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
+	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 )
 
 type Server struct {
 	cfg config.Config
+	q   *db.Queries
 }
 
-func NewServer(cfg config.Config) *Server {
-	return &Server{cfg: cfg}
+func NewServer(cfg config.Config, q *db.Queries) *Server {
+	return &Server{cfg: cfg, q: q}
 }
 
 func (s *Server) Router() http.Handler {
@@ -34,6 +36,10 @@ func (s *Server) Router() http.Handler {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
+	})
+
+	r.Route("/api", func(r chi.Router) {
+		r.Post("/users", s.handleCreateUser)
 	})
 
 	return r

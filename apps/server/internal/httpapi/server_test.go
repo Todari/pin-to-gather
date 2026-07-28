@@ -10,7 +10,7 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"})
+	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, nil)
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 
