@@ -47,6 +47,8 @@ func (s *Server) Router() http.Handler {
 			r.Get("/me", func(w http.ResponseWriter, req *http.Request) {
 				respond.JSON(w, http.StatusOK, toUserDTO(userFrom(req.Context())))
 			})
+			r.Post("/boards", s.handleCreateBoard)
+			r.Get("/boards/{boardID}", s.handleGetBoard)
 		})
 	})
 
