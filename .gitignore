@@ -38,4 +38,7 @@ yarn-error.log*
 .DS_Store
 *.pem
 
+apps/server/bin/
+apps/server/.env
+
 

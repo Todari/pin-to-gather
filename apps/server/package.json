@@ -1,0 +1,10 @@
+{
+	"name": "server",
+	"private": true,
+	"scripts": {
+		"dev": "go run .",
+		"build": "go build -o bin/server .",
+		"test": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://pin:pin@localhost:5432/pintogather_test?sslmode=disable} go test -race ./...",
+		"lint": "go vet ./..."
+	}
+}
