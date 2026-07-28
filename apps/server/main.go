@@ -9,14 +9,27 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/joho/godotenv/autoload"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
+	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi"
 )
 
 func main() {
 	cfg := config.Load()
+
+	ctx := context.Background()
+	if err := db.Migrate(ctx, cfg.DatabaseURL); err != nil {
+		log.Fatalf("마이그레이션 실패: %v", err)
+	}
+	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	if err != nil {
+		log.Fatalf("db 연결 실패: %v", err)
+	}
+	defer pool.Close()
+
 	srv := httpapi.NewServer(cfg)
 
 	httpSrv := &http.Server{Addr: ":" + cfg.Port, Handler: srv.Router()}

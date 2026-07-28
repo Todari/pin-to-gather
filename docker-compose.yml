@@ -1,0 +1,14 @@
+services:
+  db:
+    image: postgres:16-alpine
+    ports:
+      - "5436:5432"
+    environment:
+      POSTGRES_USER: pin
+      POSTGRES_PASSWORD: pin
+      POSTGRES_DB: pintogather
+    volumes:
+      - ./apps/server/scripts/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
