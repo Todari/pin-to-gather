@@ -2,8 +2,11 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/auth"
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
@@ -23,8 +26,12 @@ func (s *Server) requireUser(next http.Handler) http.Handler {
 			return
 		}
 		u, err := s.q.GetUserByTokenHash(r.Context(), auth.HashToken(strings.TrimPrefix(header, prefix)))
-		if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
 			respond.Error(w, http.StatusUnauthorized, "유효하지 않은 토큰입니다")
+			return
+		}
+		if err != nil {
+			respond.Error(w, http.StatusInternalServerError, "인증 처리에 실패했습니다")
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userCtxKey, u)))

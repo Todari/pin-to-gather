@@ -2,7 +2,13 @@ package httpapi_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/Todari/pin-to-gather/apps/server/internal/config"
+	"github.com/Todari/pin-to-gather/apps/server/internal/db"
+	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi"
+	"github.com/Todari/pin-to-gather/apps/server/internal/testdb"
 )
 
 func get(t *testing.T, url, token string) *http.Response {
@@ -31,5 +37,17 @@ func TestRequireUser(t *testing.T) {
 	}
 	if res := get(t, ts.URL+"/api/me", me.Token); res.StatusCode != http.StatusOK {
 		t.Fatalf("올바른 토큰: status = %d, want 200", res.StatusCode)
+	}
+}
+
+func TestRequireUserDBError(t *testing.T) {
+	pool := testdb.New(t)
+	pool.Close()
+	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, db.New(pool))
+	ts := httptest.NewServer(srv.Router())
+	defer ts.Close()
+
+	if res := get(t, ts.URL+"/api/me", "any-token"); res.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("DB 장애: status = %d, want 500", res.StatusCode)
 	}
 }
