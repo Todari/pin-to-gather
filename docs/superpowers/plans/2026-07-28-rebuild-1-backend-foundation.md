@@ -158,7 +158,7 @@ type Config struct {
 func Load() Config {
 	return Config{
 		Port:        getenv("PORT", "8080"),
-		DatabaseURL: getenv("DATABASE_URL", "postgres://pin:pin@localhost:5432/pintogather?sslmode=disable"),
+		DatabaseURL: getenv("DATABASE_URL", "postgres://pin:pin@localhost:5433/pintogather?sslmode=disable"),
 		CORSOrigin:  getenv("CORS_ORIGIN", "http://localhost:3000"),
 	}
 }
@@ -269,7 +269,7 @@ func main() {
 	"scripts": {
 		"dev": "go run .",
 		"build": "go build -o bin/server .",
-		"test": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://pin:pin@localhost:5432/pintogather_test?sslmode=disable} go test -race ./...",
+		"test": "TEST_DATABASE_URL=${TEST_DATABASE_URL:-postgres://pin:pin@localhost:5433/pintogather_test?sslmode=disable} go test -race ./...",
 		"lint": "go vet ./..."
 	}
 }
@@ -279,7 +279,7 @@ func main() {
 
 ```
 PORT=8080
-DATABASE_URL=postgres://pin:pin@localhost:5432/pintogather?sslmode=disable
+DATABASE_URL=postgres://pin:pin@localhost:5433/pintogather?sslmode=disable
 CORS_ORIGIN=http://localhost:3000
 ```
 
@@ -338,7 +338,7 @@ services:
   db:
     image: postgres:16-alpine
     ports:
-      - "5432:5432"
+      - "5433:5432"
     environment:
       POSTGRES_USER: pin
       POSTGRES_PASSWORD: pin
@@ -390,7 +390,7 @@ func TestMigrateCreatesAllTables(t *testing.T) {
 
 - [ ] **Step 4: 실패 확인**
 
-Run: `TEST_DATABASE_URL='postgres://pin:pin@localhost:5432/pintogather_test?sslmode=disable' go test -race ./internal/db/`
+Run: `TEST_DATABASE_URL='postgres://pin:pin@localhost:5433/pintogather_test?sslmode=disable' go test -race ./internal/db/`
 Expected: FAIL — `testdb`, `db.Migrate` 미정의 컴파일 에러
 
 - [ ] **Step 5: 마이그레이션·헬퍼 구현**
@@ -571,7 +571,7 @@ import에 `"github.com/jackc/pgx/v5/pgxpool"`, `"github.com/Todari/pin-to-gather
 
 - [ ] **Step 6: 통과 확인**
 
-Run: `TEST_DATABASE_URL='postgres://pin:pin@localhost:5432/pintogather_test?sslmode=disable' go test -race ./...`
+Run: `TEST_DATABASE_URL='postgres://pin:pin@localhost:5433/pintogather_test?sslmode=disable' go test -race ./...`
 Expected: PASS. 그리고 `go run .`으로 서버가 마이그레이션 후 정상 기동하는지 확인.
 
 - [ ] **Step 7: Commit**
