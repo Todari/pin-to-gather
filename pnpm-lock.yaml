@@ -18,6 +18,8 @@ importers:
         specifier: 5.7.3
         version: 5.7.3
 
+  apps/server: {}
+
   apps/web:
     dependencies:
       '@pin-to-gather/ui':
@@ -102,6 +104,12 @@ importers:
       typescript-eslint:
         specifier: ^8.23.0
         version: 8.23.0(eslint@9.20.0)(typescript@5.7.3)
+
+  packages/protocol:
+    devDependencies:
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
 
   packages/typescript-config: {}
 
