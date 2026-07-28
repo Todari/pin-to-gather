@@ -5,7 +5,7 @@
   "exports": {
     "./component": "./src/component.tsx",
     ".": {
-      "types": "./src/index.ts",
+      "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.js"
     }
