@@ -80,8 +80,8 @@ search_logs    — 검색 기록. id, board_id, user_id, query, created_at
 
 - **구글 캐시 정책**: `place_id`는 무기한 저장 가능, 상세 필드는 30일 캐시 제한.
   `fetched_at`이 30일 지난 장소는 표시 시점에 서버가 재조회해 갱신한다.
-- **익명 인증**: 유저 생성 시 서버가 토큰 발급(`token_hash`만 저장). REST는 헤더로,
-  WS는 접속 쿼리로 토큰을 받아 본인 확인 — userId 사칭만 막는 최소 수준.
+- **익명 인증**: 유저 생성 시 서버가 토큰 발급(`token_hash`만 저장). REST는 Authorization
+  헤더로, WS는 서브프로토콜로 토큰을 받아 본인 확인 — userId 사칭만 막는 최소 수준.
 - **계정 승격 경로**: 추후 `auth_identities(user_id, provider, provider_uid)` 테이블만
   추가하면 기존 핀·즐겨찾기가 계정에 귀속된다. v1에서는 만들지 않는다.
 
@@ -92,7 +92,10 @@ search_logs    — 검색 기록. id, board_id, user_id, query, created_at
 뷰포트·커서뿐이다. (피그마류처럼 뮤테이션까지 WS로 보내는 것은 오프라인 편집·CRDT가
 필요할 때의 이야기로, v1에는 과하다.)
 
-접속: `wss://…/ws/boards/{boardUuid}?token=…`
+접속: `wss://…/ws/boards/{boardUuid}` — 토큰은 쿼리스트링이 아니라
+**Sec-WebSocket-Protocol 서브프로토콜**로 전달한다(쿼리스트링은 서버·프록시 로그에 토큰이
+남으므로 배제. 2026-07-28 결정). 클라이언트는 `pintogather.v1`과 `pintogather-token.<token>`
+두 서브프로토콜을 제시하고, 서버는 토큰을 검증한 뒤 `pintogather.v1`을 선택해 응답한다.
 
 좌표는 항상 `{lat, lng}` 명명 필드로 표현한다. 배열·순서 의존 금지.
 
