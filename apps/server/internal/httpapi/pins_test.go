@@ -376,3 +376,56 @@ func TestPinValidation(t *testing.T) {
 		r.Body.Close()
 	}
 }
+
+// 보드 UUID를 모르는(=참여한 적 없는) 유저는 실존 pinID를 순회로 알아내도 조작할 수 없어야
+// 한다. 핀이 없는 경우와 동일하게 404 "핀을 찾을 수 없습니다"로 응답해 존재 자체를 숨긴다.
+func TestPinMutationRequiresBoardMembership(t *testing.T) {
+	ts, _, fs := newPlacesTestServer(t)
+	me := createUser(t, ts)
+	outsider := createUser(t, ts) // 보드 생성도, WS 접속도 하지 않음 = 비멤버
+	boardID := createBoard(t, ts, me.Token, "멤버십 검사")
+
+	fs.Add(places.Place{
+		GooglePlaceID: "ChIJ-membership-1",
+		Name:          "멤버십 카페",
+		Address:       "서울",
+		Lat:           37.5,
+		Lng:           127.0,
+		Category:      "cafe",
+	})
+
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-membership-1"}`)
+	var pin pinPayload
+	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	pinIDStr := strconv.FormatInt(pin.ID, 10)
+
+	assertNotFoundLikeMissingPin := func(t *testing.T, r *http.Response) {
+		t.Helper()
+		defer r.Body.Close()
+		if r.StatusCode != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404", r.StatusCode)
+		}
+		var body struct {
+			Error string `json:"error"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatal(err)
+		}
+		if body.Error != "핀을 찾을 수 없습니다" {
+			t.Fatalf("에러 메시지 = %q, want 핀을 찾을 수 없습니다 (GetPin의 404와 동일해야 함)", body.Error)
+		}
+	}
+
+	assertNotFoundLikeMissingPin(t, patchJSON(t, ts, "/api/pins/"+pinIDStr, outsider.Token, `{"state":"pinned"}`))
+	assertNotFoundLikeMissingPin(t, putJSON(t, ts, "/api/pins/"+pinIDStr+"/favorite", outsider.Token, ""))
+	assertNotFoundLikeMissingPin(t, deleteReq(t, ts, "/api/pins/"+pinIDStr+"/favorite", outsider.Token))
+
+	// 비멤버의 시도가 전부 거부됐으니 핀 상태·favoriteCount는 원래대로여야 한다.
+	items := listPins(t, ts, boardID, me.Token)
+	if len(items) != 1 || items[0].State != "trace" || items[0].FavoriteCount != 0 {
+		t.Fatalf("비멤버 시도 후 핀 상태가 변경됨: %+v", items[0])
+	}
+}

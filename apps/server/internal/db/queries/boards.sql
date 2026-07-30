@@ -15,3 +15,8 @@ FROM board_members m
 JOIN users u ON u.id = m.user_id
 WHERE m.board_id = $1
 ORDER BY m.joined_at;
+
+-- name: IsBoardMember :one
+SELECT EXISTS(
+  SELECT 1 FROM board_members WHERE board_id = $1 AND user_id = $2
+);

@@ -42,6 +42,24 @@ func (q *Queries) GetBoard(ctx context.Context, id string) (Board, error) {
 	return i, err
 }
 
+const isBoardMember = `-- name: IsBoardMember :one
+SELECT EXISTS(
+  SELECT 1 FROM board_members WHERE board_id = $1 AND user_id = $2
+)
+`
+
+type IsBoardMemberParams struct {
+	BoardID string
+	UserID  string
+}
+
+func (q *Queries) IsBoardMember(ctx context.Context, arg IsBoardMemberParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isBoardMember, arg.BoardID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listBoardMembers = `-- name: ListBoardMembers :many
 SELECT u.id, u.nickname, u.color, m.joined_at, m.last_seen_at
 FROM board_members m

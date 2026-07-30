@@ -41,6 +41,23 @@ func parsePinID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return id, true
 }
 
+// requirePinBoardMembership은 pin이 속한 보드의 멤버인지 검사한다. 비멤버는 핀이 없는 것과
+// 동일하게 404 "핀을 찾을 수 없습니다"로 응답한다 — 보드 UUID를 모르는 사용자에게 순회로
+// 핀 존재 여부가 드러나지 않도록 하는 정보은닉 선택(403이 아님). 실패 시 errMsg로 500 응답.
+func (s *Server) requirePinBoardMembership(w http.ResponseWriter, r *http.Request, pin db.Pin, errMsg string) bool {
+	me := userFrom(r.Context())
+	member, err := s.q.IsBoardMember(r.Context(), db.IsBoardMemberParams{BoardID: pin.BoardID, UserID: me.ID})
+	if err != nil {
+		respond.Error(w, http.StatusInternalServerError, errMsg)
+		return false
+	}
+	if !member {
+		respond.Error(w, http.StatusNotFound, "핀을 찾을 수 없습니다")
+		return false
+	}
+	return true
+}
+
 // buildPin은 db.Pin 하나를 응답/발행용 protocol.Pin으로 조립한다. viewerID가 nil이 아니면
 // 요청자 기준 FavoritedByMe를 채우고, nil이면 생략한다(브로드캐스트는 요청자 개념이 없음).
 func (s *Server) buildPin(ctx context.Context, q *db.Queries, pin db.Pin, viewerID *string) (protocol.Pin, error) {
@@ -213,6 +230,20 @@ func (s *Server) handleSetPinState(w http.ResponseWriter, r *http.Request) {
 	}
 
 	me := userFrom(r.Context())
+
+	existing, err := s.q.GetPin(r.Context(), pinID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		respond.Error(w, http.StatusNotFound, "핀을 찾을 수 없습니다")
+		return
+	}
+	if err != nil {
+		respond.Error(w, http.StatusInternalServerError, "핀 상태 변경에 실패했습니다")
+		return
+	}
+	if !s.requirePinBoardMembership(w, r, existing, "핀 상태 변경에 실패했습니다") {
+		return
+	}
+
 	pin, err := s.q.SetPinState(r.Context(), db.SetPinStateParams{
 		ID: pinID, State: db.PinState(body.State), PinnedBy: me.ID,
 	})
@@ -265,6 +296,9 @@ func (s *Server) toggleFavorite(w http.ResponseWriter, r *http.Request, favorite
 	}
 	if err != nil {
 		respond.Error(w, http.StatusInternalServerError, "핀 조회에 실패했습니다")
+		return
+	}
+	if !s.requirePinBoardMembership(w, r, pin, "즐겨찾기 처리에 실패했습니다") {
 		return
 	}
 
