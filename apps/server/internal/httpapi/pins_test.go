@@ -1,0 +1,378 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Todari/pin-to-gather/apps/server/internal/places"
+	"github.com/Todari/pin-to-gather/apps/server/protocol"
+)
+
+type pinPayload struct {
+	ID            int64        `json:"id"`
+	BoardID       string       `json:"boardId"`
+	Place         placePayload `json:"place"`
+	State         string       `json:"state"`
+	FirstViewedBy string       `json:"firstViewedBy"`
+	PinnedBy      *string      `json:"pinnedBy"`
+	PinnedAt      *time.Time   `json:"pinnedAt"`
+	FavoriteCount int64        `json:"favoriteCount"`
+	FavoritedByMe *bool        `json:"favoritedByMe"`
+	CreatedAt     time.Time    `json:"createdAt"`
+}
+
+func patchJSON(t *testing.T, ts *httptest.Server, path, token, body string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPatch, ts.URL+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func putJSON(t *testing.T, ts *httptest.Server, path, token, body string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPut, ts.URL+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func deleteReq(t *testing.T, ts *httptest.Server, path, token string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodDelete, ts.URL+path, nil)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func listPins(t *testing.T, ts *httptest.Server, boardID, token string) []pinPayload {
+	t.Helper()
+	res := get(t, ts.URL+"/api/boards/"+boardID+"/pins", token)
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("핀 목록 조회 status = %d, want 200", res.StatusCode)
+	}
+	var body struct {
+		Items []pinPayload `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	return body.Items
+}
+
+// (a)(b)(c)(g): 생성 → 멱등 → pinned 전환/복귀 → pinned 상태에서 재-POST해도 유지.
+func TestPinLifecycle(t *testing.T) {
+	ts, _, fs := newPlacesTestServer(t)
+	me := createUser(t, ts)
+	boardID := createBoard(t, ts, me.Token, "핀 테스트")
+
+	fs.Add(places.Place{
+		GooglePlaceID: "ChIJ-pin-1",
+		Name:          "핀 카페",
+		Address:       "서울 강남구",
+		Lat:           37.5,
+		Lng:           127.0,
+		Category:      "cafe",
+	})
+
+	// (a) trace 생성
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-pin-1"}`)
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("생성 status = %d, want 201", res.StatusCode)
+	}
+	var pin pinPayload
+	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if pin.State != "trace" {
+		t.Fatalf("state = %q, want trace", pin.State)
+	}
+	if pin.Place.GooglePlaceID != "ChIJ-pin-1" || pin.Place.Name != "핀 카페" {
+		t.Fatalf("place 필드 불일치: %+v", pin.Place)
+	}
+
+	items := listPins(t, ts, boardID, me.Token)
+	if len(items) != 1 {
+		t.Fatalf("핀 개수 = %d, want 1", len(items))
+	}
+	if items[0].Place.GooglePlaceID != "ChIJ-pin-1" {
+		t.Fatalf("목록 place 불일치: %+v", items[0].Place)
+	}
+
+	// (b) 멱등: 같은 장소 재-POST
+	res2 := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-pin-1"}`)
+	if res2.StatusCode != http.StatusCreated {
+		t.Fatalf("재-POST status = %d, want 201", res2.StatusCode)
+	}
+	res2.Body.Close()
+	if items := listPins(t, ts, boardID, me.Token); len(items) != 1 {
+		t.Fatalf("멱등 후 핀 개수 = %d, want 1", len(items))
+	}
+
+	pinIDStr := strconv.FormatInt(pin.ID, 10)
+
+	// (c) pinned 전환
+	res3 := patchJSON(t, ts, "/api/pins/"+pinIDStr, me.Token, `{"state":"pinned"}`)
+	if res3.StatusCode != http.StatusOK {
+		t.Fatalf("전환 status = %d, want 200", res3.StatusCode)
+	}
+	var pinned pinPayload
+	if err := json.NewDecoder(res3.Body).Decode(&pinned); err != nil {
+		t.Fatal(err)
+	}
+	res3.Body.Close()
+	if pinned.State != "pinned" || pinned.PinnedBy == nil || *pinned.PinnedBy != me.User.ID || pinned.PinnedAt == nil {
+		t.Fatalf("pinned 전환 불일치: %+v", pinned)
+	}
+
+	// trace 복귀 시 pinnedBy/pinnedAt null
+	res4 := patchJSON(t, ts, "/api/pins/"+pinIDStr, me.Token, `{"state":"trace"}`)
+	if res4.StatusCode != http.StatusOK {
+		t.Fatalf("복귀 status = %d, want 200", res4.StatusCode)
+	}
+	var traced pinPayload
+	if err := json.NewDecoder(res4.Body).Decode(&traced); err != nil {
+		t.Fatal(err)
+	}
+	res4.Body.Close()
+	if traced.State != "trace" || traced.PinnedBy != nil || traced.PinnedAt != nil {
+		t.Fatalf("trace 복귀 불일치: %+v", traced)
+	}
+
+	// (g) pinned 상태에서 재-POST(trace upsert)해도 pinned 유지
+	res5 := patchJSON(t, ts, "/api/pins/"+pinIDStr, me.Token, `{"state":"pinned"}`)
+	res5.Body.Close()
+	res6 := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-pin-1"}`)
+	if res6.StatusCode != http.StatusCreated {
+		t.Fatalf("재-POST(pinned 유지) status = %d, want 201", res6.StatusCode)
+	}
+	var repinned pinPayload
+	if err := json.NewDecoder(res6.Body).Decode(&repinned); err != nil {
+		t.Fatal(err)
+	}
+	res6.Body.Close()
+	if repinned.State != "pinned" {
+		t.Fatalf("재-POST 후 state = %q, want pinned(유지)", repinned.State)
+	}
+}
+
+// (d): 즐겨찾기 추가/제거와 요청자 상대적 favoritedByMe.
+func TestPinFavorite(t *testing.T) {
+	ts, _, fs := newPlacesTestServer(t)
+	me := createUser(t, ts)
+	other := createUser(t, ts)
+	boardID := createBoard(t, ts, me.Token, "즐겨찾기 테스트")
+
+	fs.Add(places.Place{
+		GooglePlaceID: "ChIJ-fav-1",
+		Name:          "즐겨찾기 카페",
+		Address:       "서울",
+		Lat:           37.5,
+		Lng:           127.0,
+		Category:      "cafe",
+	})
+
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-fav-1"}`)
+	var pin pinPayload
+	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+
+	favPath := "/api/pins/" + strconv.FormatInt(pin.ID, 10) + "/favorite"
+
+	putRes := putJSON(t, ts, favPath, me.Token, "")
+	if putRes.StatusCode != http.StatusNoContent {
+		t.Fatalf("즐겨찾기 추가 status = %d, want 204", putRes.StatusCode)
+	}
+	putRes.Body.Close()
+
+	items := listPins(t, ts, boardID, me.Token)
+	if len(items) != 1 || items[0].FavoriteCount != 1 || items[0].FavoritedByMe == nil || !*items[0].FavoritedByMe {
+		t.Fatalf("즐겨찾기 상태(me) 불일치: %+v", items[0])
+	}
+
+	otherItems := listPins(t, ts, boardID, other.Token)
+	if len(otherItems) != 1 || otherItems[0].FavoriteCount != 1 ||
+		otherItems[0].FavoritedByMe == nil || *otherItems[0].FavoritedByMe {
+		t.Fatalf("즐겨찾기 상태(other) 불일치: %+v", otherItems[0])
+	}
+
+	delRes := deleteReq(t, ts, favPath, me.Token)
+	if delRes.StatusCode != http.StatusNoContent {
+		t.Fatalf("즐겨찾기 제거 status = %d, want 204", delRes.StatusCode)
+	}
+	delRes.Body.Close()
+
+	if items := listPins(t, ts, boardID, me.Token); len(items) != 1 || items[0].FavoriteCount != 0 {
+		t.Fatalf("즐겨찾기 제거 후 불일치: %+v", items[0])
+	}
+}
+
+// (e): WS 구독자가 pin_upserted(생성·전환)·favorite_changed를 순서대로 수신하고,
+// 브로드캐스트 JSON에는 favoritedByMe 키가 없어야 한다.
+func TestPinBroadcastsEvents(t *testing.T) {
+	ts, _, fs := newPlacesTestServer(t)
+	me := createUser(t, ts)
+	watcher := createUser(t, ts)
+	boardID := createBoard(t, ts, me.Token, "핀 방송")
+
+	fs.Add(places.Place{
+		GooglePlaceID: "ChIJ-broadcast-pin",
+		Name:          "방송 카페",
+		Address:       "서울",
+		Lat:           37.5,
+		Lng:           127.0,
+		Category:      "cafe",
+	})
+
+	conn := dialWS(t, ts, boardID, watcher.Token)
+	readWS(t, conn) // welcome 수신 = 접속 완료
+
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-broadcast-pin"}`)
+	var pin pinPayload
+	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+
+	typ, data := readWS(t, conn)
+	if typ != protocol.TypePinUpserted {
+		t.Fatalf("pin_upserted(생성)를 받아야 함: %s", data)
+	}
+	if strings.Contains(string(data), "favoritedByMe") {
+		t.Fatalf("생성 브로드캐스트에 favoritedByMe가 없어야 함: %s", data)
+	}
+	var created protocol.PinUpserted
+	if err := json.Unmarshal(data, &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.Pin.State != "trace" {
+		t.Fatalf("생성 브로드캐스트 state = %q, want trace", created.Pin.State)
+	}
+
+	pinIDStr := strconv.FormatInt(pin.ID, 10)
+	patchRes := patchJSON(t, ts, "/api/pins/"+pinIDStr, me.Token, `{"state":"pinned"}`)
+	patchRes.Body.Close()
+
+	typ, data = readWS(t, conn)
+	if typ != protocol.TypePinUpserted {
+		t.Fatalf("pin_upserted(전환)를 받아야 함: %s", data)
+	}
+	if strings.Contains(string(data), "favoritedByMe") {
+		t.Fatalf("전환 브로드캐스트에 favoritedByMe가 없어야 함: %s", data)
+	}
+	var transitioned protocol.PinUpserted
+	if err := json.Unmarshal(data, &transitioned); err != nil {
+		t.Fatal(err)
+	}
+	if transitioned.Pin.State != "pinned" {
+		t.Fatalf("전환 브로드캐스트 state = %q, want pinned", transitioned.Pin.State)
+	}
+
+	putRes := putJSON(t, ts, "/api/pins/"+pinIDStr+"/favorite", me.Token, "")
+	putRes.Body.Close()
+
+	typ, data = readWS(t, conn)
+	if typ != protocol.TypeFavoriteChanged {
+		t.Fatalf("favorite_changed를 받아야 함: %s", data)
+	}
+	var fc protocol.FavoriteChanged
+	if err := json.Unmarshal(data, &fc); err != nil {
+		t.Fatal(err)
+	}
+	if fc.PinID != pin.ID || !fc.Favorited || fc.FavoriteCount != 1 {
+		t.Fatalf("favorite_changed 불일치: %+v", fc)
+	}
+}
+
+// (f): 잘못된 state 400, 없는/비정수 pinID 404, 무인증 401.
+func TestPinValidation(t *testing.T) {
+	ts, _, fs := newPlacesTestServer(t)
+	me := createUser(t, ts)
+	boardID := createBoard(t, ts, me.Token, "핀 검증")
+
+	fs.Add(places.Place{
+		GooglePlaceID: "ChIJ-validate-1",
+		Name:          "검증 카페",
+		Address:       "서울",
+		Lat:           37.5,
+		Lng:           127.0,
+		Category:      "cafe",
+	})
+
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-validate-1"}`)
+	var pin pinPayload
+	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	pinIDStr := strconv.FormatInt(pin.ID, 10)
+
+	if r := patchJSON(t, ts, "/api/pins/"+pinIDStr, me.Token, `{"state":"archived"}`); r.StatusCode != http.StatusBadRequest {
+		t.Fatalf("잘못된 state: status = %d, want 400", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+
+	if r := patchJSON(t, ts, "/api/pins/999999", me.Token, `{"state":"pinned"}`); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("없는 핀 PATCH: status = %d, want 404", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := putJSON(t, ts, "/api/pins/999999/favorite", me.Token, ""); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("없는 핀 즐겨찾기: status = %d, want 404", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := patchJSON(t, ts, "/api/pins/not-a-number", me.Token, `{"state":"pinned"}`); r.StatusCode != http.StatusNotFound {
+		t.Fatalf("비정수 pinID: status = %d, want 404", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+
+	if r := postJSON(t, ts, "/api/boards/"+boardID+"/pins", "", `{"googlePlaceId":"ChIJ-validate-1"}`); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("무인증 POST: status = %d, want 401", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := get(t, ts.URL+"/api/boards/"+boardID+"/pins", ""); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("무인증 GET: status = %d, want 401", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := patchJSON(t, ts, "/api/pins/"+pinIDStr, "", `{"state":"pinned"}`); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("무인증 PATCH: status = %d, want 401", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := putJSON(t, ts, "/api/pins/"+pinIDStr+"/favorite", "", ""); r.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("무인증 PUT: status = %d, want 401", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+}

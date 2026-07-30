@@ -30,14 +30,27 @@ func (s *Server) handleCreateBoard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	me := userFrom(r.Context())
-	board, err := s.q.CreateBoard(r.Context(), title)
+
+	tx, err := s.pool.Begin(r.Context())
 	if err != nil {
 		respond.Error(w, http.StatusInternalServerError, "보드 생성에 실패했습니다")
 		return
 	}
-	if err := s.q.UpsertBoardMember(r.Context(), db.UpsertBoardMemberParams{
+	defer tx.Rollback(r.Context())
+	q := s.q.WithTx(tx)
+
+	board, err := q.CreateBoard(r.Context(), title)
+	if err != nil {
+		respond.Error(w, http.StatusInternalServerError, "보드 생성에 실패했습니다")
+		return
+	}
+	if err := q.UpsertBoardMember(r.Context(), db.UpsertBoardMemberParams{
 		BoardID: board.ID, UserID: me.ID,
 	}); err != nil {
+		respond.Error(w, http.StatusInternalServerError, "보드 생성에 실패했습니다")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
 		respond.Error(w, http.StatusInternalServerError, "보드 생성에 실패했습니다")
 		return
 	}

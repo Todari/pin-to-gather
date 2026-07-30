@@ -29,6 +29,26 @@ func (q *Queries) GetPlaceByGoogleID(ctx context.Context, googlePlaceID string) 
 	return i, err
 }
 
+const getPlaceByID = `-- name: GetPlaceByID :one
+SELECT id, google_place_id, name, address, lat, lng, category, fetched_at FROM places WHERE id = $1
+`
+
+func (q *Queries) GetPlaceByID(ctx context.Context, id int64) (Place, error) {
+	row := q.db.QueryRow(ctx, getPlaceByID, id)
+	var i Place
+	err := row.Scan(
+		&i.ID,
+		&i.GooglePlaceID,
+		&i.Name,
+		&i.Address,
+		&i.Lat,
+		&i.Lng,
+		&i.Category,
+		&i.FetchedAt,
+	)
+	return i, err
+}
+
 const upsertPlace = `-- name: UpsertPlace :one
 INSERT INTO places (google_place_id, name, address, lat, lng, category)
 VALUES ($1, $2, $3, $4, $5, $6)

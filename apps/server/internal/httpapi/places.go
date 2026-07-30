@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -36,17 +37,7 @@ func (s *Server) handleGetPlace(w http.ResponseWriter, r *http.Request) {
 
 	googlePlaceID := chi.URLParam(r, "googlePlaceID")
 
-	cached, err := s.q.GetPlaceByGoogleID(r.Context(), googlePlaceID)
-	if err == nil && time.Since(cached.FetchedAt) <= placeCacheTTL {
-		respond.JSON(w, http.StatusOK, toPlace(cached))
-		return
-	}
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		respond.Error(w, http.StatusInternalServerError, "장소 조회에 실패했습니다")
-		return
-	}
-
-	fetched, err := s.places.Details(r.Context(), googlePlaceID)
+	place, err := s.ensurePlace(r.Context(), s.q, googlePlaceID)
 	if errors.Is(err, places.ErrNotFound) {
 		respond.Error(w, http.StatusNotFound, "장소를 찾을 수 없습니다")
 		return
@@ -55,8 +46,27 @@ func (s *Server) handleGetPlace(w http.ResponseWriter, r *http.Request) {
 		respond.Error(w, http.StatusInternalServerError, "장소 조회에 실패했습니다")
 		return
 	}
+	respond.JSON(w, http.StatusOK, toPlace(place))
+}
 
-	saved, err := s.q.UpsertPlace(r.Context(), db.UpsertPlaceParams{
+// ensurePlace는 fetched_at이 30일 이내인 캐시가 있으면 그대로, 아니면 Google Places를
+// 조회해 upsert한 뒤 반환한다. q를 인자로 받아 pins.go의 핀 생성 트랜잭션에서도(WithTx로
+// 바인딩된 Queries를 넘겨) 같은 로직을 재사용할 수 있게 한다.
+func (s *Server) ensurePlace(ctx context.Context, q *db.Queries, googlePlaceID string) (db.Place, error) {
+	cached, err := q.GetPlaceByGoogleID(ctx, googlePlaceID)
+	if err == nil && time.Since(cached.FetchedAt) <= placeCacheTTL {
+		return cached, nil
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return db.Place{}, err
+	}
+
+	fetched, err := s.places.Details(ctx, googlePlaceID)
+	if err != nil {
+		return db.Place{}, err
+	}
+
+	return q.UpsertPlace(ctx, db.UpsertPlaceParams{
 		GooglePlaceID: fetched.GooglePlaceID,
 		Name:          fetched.Name,
 		Address:       fetched.Address,
@@ -64,9 +74,4 @@ func (s *Server) handleGetPlace(w http.ResponseWriter, r *http.Request) {
 		Lng:           fetched.Lng,
 		Category:      fetched.Category,
 	})
-	if err != nil {
-		respond.Error(w, http.StatusInternalServerError, "장소 저장에 실패했습니다")
-		return
-	}
-	respond.JSON(w, http.StatusOK, toPlace(saved))
 }

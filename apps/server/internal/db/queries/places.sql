@@ -12,3 +12,6 @@ RETURNING *;
 
 -- name: GetPlaceByGoogleID :one
 SELECT * FROM places WHERE google_place_id = $1;
+
+-- name: GetPlaceByID :one
+SELECT * FROM places WHERE id = $1;
