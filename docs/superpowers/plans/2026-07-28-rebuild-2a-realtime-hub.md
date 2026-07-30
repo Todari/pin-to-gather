@@ -1232,3 +1232,28 @@ git commit -m "feat: WS 접속 엔드포인트와 서브프로토콜 인증 추�
 Places 프록시(30일 캐시)·핀·즐겨찾기·검색 API + `SearchActivity`/`PinUpserted`/`FavoriteChanged`
 프로토콜 확장 + Hub에 서버발 이벤트 브로드캐스트 진입점(`BroadcastEvent`) 추가.
 인계 체크리스트는 Plan 1 문서 말미 참조 (트랜잭션 래핑, FK 인덱스, boards.updated_at 등).
+
+---
+
+## 실행 결과 및 Plan 2b 인계 (2026-07-30 실행 완료)
+
+3개 태스크 전부 구현·리뷰 완료. 수정 라운드: 멀티탭 self-echo(유저 단위 제외), 킥 테스트
+결정화, Manager stopped 플래그(종료-등록 경합), 최종 웨이브 4건(와이어 테스트 상수화,
+v1 서브프로토콜 강제 400, welcome 선송신, 테스트 헬퍼 정리).
+
+### Plan 2b 착수 체크리스트 (리뷰에서 도출)
+
+- 서버발 이벤트(핀·검색 브로드캐스트)는 **별도 진입점**으로 — 공유 h.inbound는 드롭 정책이라
+  내구성 연산에 부적합. Hub에 BroadcastEvent류 채널 추가.
+- 유휴 타이머 재무장을 removeClient 쪽으로 중앙화 (inbound 킥 캐스케이드 경로가 현재
+  잉여 Unregister에 의존).
+- 요청 DTO({title} 등)의 protocol 편입 여부 결정.
+- UpsertBoardMember+CreateBoard 트랜잭션 래핑 (Plan 1 인계 항목 유지).
+- 새 메시지 타입(SearchActivity/PinUpserted/FavoriteChanged)마다 와이어 바이트 테스트.
+
+### Plan 3 클라이언트 가이드 (프론트 구현 시 명심)
+
+- welcome은 presence 리셋 스냅샷으로 취급 (재연결 시 전체 교체).
+- 미지의 userId에 대한 user_left/viewport/cursor는 방어적으로 무시.
+- WS 접속: 서브프로토콜 `["pintogather.v1", "pintogather-token.<token>"]` 둘 다 제시 필수
+  (v1 미제시는 400, 토큰 미제시는 401).
