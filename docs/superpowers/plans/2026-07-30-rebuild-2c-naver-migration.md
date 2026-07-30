@@ -58,3 +58,11 @@
 
 - 네이버 개발자센터 앱의 Client ID/Secret (검색 API 사용 신청 포함) → `apps/server/.env`
 - NCP 지도 ncpKeyId (기존 보유) → Plan 3에서 `NEXT_PUBLIC_NCP_KEY_ID`
+
+---
+
+## 실행 결과 (2026-07-30 완료)
+
+원자적 전환 1커밋(77648ac), 리뷰 클린(Critical/Important 0), 실키 스모크 통과
+(실제 네이버 지역검색 5건 파싱 + 검색→핀→즐겨찾기 전체 동선). 키는 apps/server/.env(미추적).
+이연: malformed-coordinate 단위 테스트 1건(Plan 3 백로그).
