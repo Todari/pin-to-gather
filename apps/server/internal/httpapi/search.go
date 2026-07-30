@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -76,14 +75,12 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if msg, err := json.Marshal(protocol.SearchActivity{
+	s.hubs.Broadcast(boardID, mustJSON(protocol.SearchActivity{
 		Type:   protocol.TypeSearchActivity,
 		UserID: me.ID,
 		Query:  query,
 		At:     time.Now().UTC(),
-	}); err == nil {
-		s.hubs.Broadcast(boardID, msg)
-	}
+	}))
 
 	respond.JSON(w, http.StatusOK, struct {
 		Items []protocol.Place `json:"items"`

@@ -16,9 +16,7 @@ import (
 )
 
 func (s *Server) handleCreateBoard(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Title string `json:"title"`
-	}
+	var body protocol.CreateBoardRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		respond.Error(w, http.StatusBadRequest, "잘못된 요청 본문입니다")
 		return
