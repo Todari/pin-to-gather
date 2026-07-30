@@ -27,11 +27,11 @@ type Board struct {
 }
 
 type Place struct {
-	GooglePlaceID string `json:"googlePlaceId"`
-	Name          string `json:"name"`
-	Address       string `json:"address"`
-	Location      LatLng `json:"location"`
-	Category      string `json:"category"`
+	PlaceID  string `json:"placeId"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Location LatLng `json:"location"`
+	Category string `json:"category"`
 }
 
 // Pin의 FavoritedByMe는 요청자 기준으로 REST 응답에만 채워진다(뷰어 상대적 필드).
@@ -54,7 +54,7 @@ type CreateBoardRequest struct {
 }
 
 type UpsertPinRequest struct {
-	GooglePlaceID string `json:"googlePlaceId"`
+	PlaceID string `json:"placeId"`
 }
 
 type SetPinStateRequest struct {

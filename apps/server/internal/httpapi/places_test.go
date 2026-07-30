@@ -1,10 +1,10 @@
 package httpapi_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -18,7 +18,7 @@ import (
 )
 
 // newPlacesTestServer는 newTestServer와 달리 페이크 서버와 풀을 테스트에 노출한다
-// (CallCount 단언, fetched_at 조작을 위해).
+// (CallCount 단언, 검색을 통한 캐시 시딩을 위해).
 func newPlacesTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool, *fake.Server) {
 	t.Helper()
 	pool := testdb.New(t)
@@ -26,11 +26,12 @@ func newPlacesTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool, *fake.S
 	t.Cleanup(fs.Close)
 
 	cfg := config.Config{
-		CORSOrigin:         "http://localhost:3000",
-		GooglePlacesAPIKey: "test-google-places-key",
-		PlacesBaseURL:      fs.URL(),
+		CORSOrigin:        "http://localhost:3000",
+		NaverClientID:     "test-naver-client-id",
+		NaverClientSecret: "test-naver-client-secret",
+		PlacesBaseURL:     fs.URL(),
 	}
-	pl := places.New(cfg.PlacesBaseURL, cfg.GooglePlacesAPIKey)
+	pl := places.New(cfg.PlacesBaseURL, cfg.NaverClientID, cfg.NaverClientSecret)
 	srv := httpapi.NewServer(cfg, pool, ws.NewManager(time.Minute), pl)
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
@@ -38,72 +39,88 @@ func newPlacesTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool, *fake.S
 }
 
 type placePayload struct {
-	GooglePlaceID string `json:"googlePlaceId"`
-	Name          string `json:"name"`
-	Address       string `json:"address"`
-	Location      struct {
+	PlaceID  string `json:"placeId"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`
+	Location struct {
 		Lat float64 `json:"lat"`
 		Lng float64 `json:"lng"`
 	} `json:"location"`
 	Category string `json:"category"`
 }
 
-func TestGetPlaceCacheMissThenHitThenExpiry(t *testing.T) {
-	ts, pool, fs := newPlacesTestServer(t)
-	me := createUser(t, ts)
+// seedPlace는 fs에 장소를 등록하고 boardID에서 검색 API를 호출해 DB 캐시를 채운 뒤, 검색
+// 결과에서 해당 장소의 payload(실제 계산된 PlaceID 포함)를 반환한다. 캐시 전용 정책에서는
+// GET /api/places/{id}·POST pins가 외부를 호출하지 않으므로, 테스트도 먼저 검색으로 캐시를
+// 만들어야 한다.
+func seedPlace(t *testing.T, ts *httptest.Server, token, boardID string, fs *fake.Server, p places.Place) placePayload {
+	t.Helper()
+	fs.Add(p)
 
-	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-test-1",
-		Name:          "테스트 카페",
-		Address:       "서울 강남구 테헤란로 1",
-		Lat:           37.5,
-		Lng:           127.0,
-		Category:      "cafe",
-	})
-
-	// 캐시 미스: Google 조회 후 DB에 저장돼야 한다.
-	res := get(t, ts.URL+"/api/places/ChIJ-test-1", me.Token)
+	res := get(t, ts.URL+"/api/boards/"+boardID+"/search?q="+url.QueryEscape(p.Name), token)
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("캐시 미스: status = %d, want 200", res.StatusCode)
+		t.Fatalf("장소 시딩(검색) status = %d, want 200", res.StatusCode)
+	}
+	defer res.Body.Close()
+	var body struct {
+		Items []placePayload `json:"items"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range body.Items {
+		if item.Name == p.Name {
+			return item
+		}
+	}
+	t.Fatalf("검색 결과에서 %q를 찾지 못함: %+v", p.Name, body.Items)
+	return placePayload{}
+}
+
+func TestGetPlaceViaCacheAfterSearch(t *testing.T) {
+	ts, _, fs := newPlacesTestServer(t)
+	me := createUser(t, ts)
+	boardID := createBoard(t, ts, me.Token, "장소 캐시 테스트")
+
+	seeded := seedPlace(t, ts, me.Token, boardID, fs, places.Place{
+		Name:     "테스트 카페",
+		Address:  "서울 강남구 테헤란로 1",
+		Lat:      37.5,
+		Lng:      127.0,
+		Category: "cafe",
+	})
+	if fs.CallCount() != 1 {
+		t.Fatalf("검색 호출 횟수 = %d, want 1", fs.CallCount())
+	}
+
+	// 캐시 조회: DB에서만 읽으므로 외부 호출 횟수가 늘지 않는다.
+	res := get(t, ts.URL+"/api/places/"+seeded.PlaceID, me.Token)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("캐시 조회: status = %d, want 200", res.StatusCode)
 	}
 	var p placePayload
 	if err := json.NewDecoder(res.Body).Decode(&p); err != nil {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if p.GooglePlaceID != "ChIJ-test-1" || p.Name != "테스트 카페" || p.Address != "서울 강남구 테헤란로 1" || p.Category != "cafe" {
+	if p.PlaceID != seeded.PlaceID || p.Name != "테스트 카페" || p.Address != "서울 강남구 테헤란로 1" || p.Category != "cafe" {
 		t.Fatalf("응답 불일치: %+v", p)
 	}
 	if p.Location.Lat != 37.5 || p.Location.Lng != 127.0 {
 		t.Fatalf("좌표 불일치: %+v", p.Location)
 	}
 	if fs.CallCount() != 1 {
-		t.Fatalf("캐시 미스 호출 횟수 = %d, want 1", fs.CallCount())
+		t.Fatalf("캐시 조회 후 호출 횟수 = %d, want 1(검색에서만 증가)", fs.CallCount())
 	}
 
-	// 캐시 히트: Google을 다시 호출하지 않는다.
-	res2 := get(t, ts.URL+"/api/places/ChIJ-test-1", me.Token)
+	// 반복 조회해도 외부 호출은 늘지 않는다.
+	res2 := get(t, ts.URL+"/api/places/"+seeded.PlaceID, me.Token)
 	if res2.StatusCode != http.StatusOK {
-		t.Fatalf("캐시 히트: status = %d, want 200", res2.StatusCode)
+		t.Fatalf("재조회: status = %d, want 200", res2.StatusCode)
 	}
 	res2.Body.Close()
 	if fs.CallCount() != 1 {
-		t.Fatalf("캐시 히트인데 호출 횟수 = %d, want 1", fs.CallCount())
-	}
-
-	// 30일 경과: fetched_at을 과거로 조작하면 재조회해야 한다.
-	if _, err := pool.Exec(context.Background(),
-		`UPDATE places SET fetched_at = now() - interval '31 days' WHERE google_place_id = $1`,
-		"ChIJ-test-1"); err != nil {
-		t.Fatalf("fetched_at 조작 실패: %v", err)
-	}
-	res3 := get(t, ts.URL+"/api/places/ChIJ-test-1", me.Token)
-	if res3.StatusCode != http.StatusOK {
-		t.Fatalf("만료 후 재조회: status = %d, want 200", res3.StatusCode)
-	}
-	res3.Body.Close()
-	if fs.CallCount() != 2 {
-		t.Fatalf("만료 후 호출 횟수 = %d, want 2", fs.CallCount())
+		t.Fatalf("재조회 후 호출 횟수 = %d, want 1", fs.CallCount())
 	}
 }
 
@@ -115,6 +132,14 @@ func TestGetPlaceNotFound(t *testing.T) {
 	if res.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", res.StatusCode)
 	}
+	var body struct {
+		Error string `json:"error"`
+	}
+	_ = json.NewDecoder(res.Body).Decode(&body)
+	res.Body.Close()
+	if body.Error != "장소를 찾을 수 없습니다. 먼저 검색해주세요" {
+		t.Fatalf("에러 메시지 = %q", body.Error)
+	}
 }
 
 func TestGetPlaceRequiresAuth(t *testing.T) {
@@ -123,28 +148,5 @@ func TestGetPlaceRequiresAuth(t *testing.T) {
 	res := get(t, ts.URL+"/api/places/whatever", "")
 	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want 401", res.StatusCode)
-	}
-}
-
-func TestGetPlaceNoKeyReturns503(t *testing.T) {
-	pool := testdb.New(t)
-	cfg := config.Config{CORSOrigin: "http://localhost:3000"} // GooglePlacesAPIKey 비움
-	pl := places.New(cfg.PlacesBaseURL, cfg.GooglePlacesAPIKey)
-	srv := httpapi.NewServer(cfg, pool, ws.NewManager(time.Minute), pl)
-	ts := httptest.NewServer(srv.Router())
-	defer ts.Close()
-
-	me := createUser(t, ts)
-	res := get(t, ts.URL+"/api/places/whatever", me.Token)
-	if res.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("status = %d, want 503", res.StatusCode)
-	}
-	var body struct {
-		Error string `json:"error"`
-	}
-	_ = json.NewDecoder(res.Body).Decode(&body)
-	res.Body.Close()
-	if body.Error != "장소 검색을 사용할 수 없습니다" {
-		t.Fatalf("에러 메시지 = %q", body.Error)
 	}
 }

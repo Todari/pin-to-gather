@@ -33,7 +33,7 @@ func main() {
 	defer pool.Close()
 
 	hubs := ws.NewManager(60 * time.Second)
-	pl := places.New(cfg.PlacesBaseURL, cfg.GooglePlacesAPIKey)
+	pl := places.New(cfg.PlacesBaseURL, cfg.NaverClientID, cfg.NaverClientSecret)
 	srv := httpapi.NewServer(cfg, pool, hubs, pl)
 
 	httpSrv := &http.Server{

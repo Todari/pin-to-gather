@@ -15,7 +15,7 @@ import (
 	"github.com/Todari/pin-to-gather/apps/server/protocol"
 )
 
-// handleSearch: 보드 검증 → 검색어 검증 → Google Places 검색 → 결과 캐시(UpsertPlace) →
+// handleSearch: 보드 검증 → 검색어 검증 → 네이버 지역검색 → 결과 캐시(UpsertPlace) →
 // search_logs 기록 → search_activity 발행 순으로 처리한다. 발행은 로그 insert 성공 후에만 한다.
 func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	boardID := chi.URLParam(r, "boardID")
@@ -37,7 +37,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.places == nil || s.cfg.GooglePlacesAPIKey == "" {
+	if s.places == nil || s.cfg.NaverClientID == "" {
 		respond.Error(w, http.StatusServiceUnavailable, "장소 검색을 사용할 수 없습니다")
 		return
 	}
@@ -51,12 +51,12 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	items := make([]protocol.Place, 0, len(found))
 	for _, p := range found {
 		saved, err := s.q.UpsertPlace(r.Context(), db.UpsertPlaceParams{
-			GooglePlaceID: p.GooglePlaceID,
-			Name:          p.Name,
-			Address:       p.Address,
-			Lat:           p.Lat,
-			Lng:           p.Lng,
-			Category:      p.Category,
+			ExternalPlaceID: p.ExternalPlaceID,
+			Name:            p.Name,
+			Address:         p.Address,
+			Lat:             p.Lat,
+			Lng:             p.Lng,
+			Category:        p.Category,
 		})
 		if err != nil {
 			respond.Error(w, http.StatusInternalServerError, "장소 저장에 실패했습니다")

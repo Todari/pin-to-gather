@@ -9,16 +9,16 @@ import (
 	"context"
 )
 
-const getPlaceByGoogleID = `-- name: GetPlaceByGoogleID :one
-SELECT id, google_place_id, name, address, lat, lng, category, fetched_at FROM places WHERE google_place_id = $1
+const getPlaceByExternalID = `-- name: GetPlaceByExternalID :one
+SELECT id, external_place_id, name, address, lat, lng, category, fetched_at FROM places WHERE external_place_id = $1
 `
 
-func (q *Queries) GetPlaceByGoogleID(ctx context.Context, googlePlaceID string) (Place, error) {
-	row := q.db.QueryRow(ctx, getPlaceByGoogleID, googlePlaceID)
+func (q *Queries) GetPlaceByExternalID(ctx context.Context, externalPlaceID string) (Place, error) {
+	row := q.db.QueryRow(ctx, getPlaceByExternalID, externalPlaceID)
 	var i Place
 	err := row.Scan(
 		&i.ID,
-		&i.GooglePlaceID,
+		&i.ExternalPlaceID,
 		&i.Name,
 		&i.Address,
 		&i.Lat,
@@ -30,7 +30,7 @@ func (q *Queries) GetPlaceByGoogleID(ctx context.Context, googlePlaceID string) 
 }
 
 const getPlaceByID = `-- name: GetPlaceByID :one
-SELECT id, google_place_id, name, address, lat, lng, category, fetched_at FROM places WHERE id = $1
+SELECT id, external_place_id, name, address, lat, lng, category, fetched_at FROM places WHERE id = $1
 `
 
 func (q *Queries) GetPlaceByID(ctx context.Context, id int64) (Place, error) {
@@ -38,7 +38,7 @@ func (q *Queries) GetPlaceByID(ctx context.Context, id int64) (Place, error) {
 	var i Place
 	err := row.Scan(
 		&i.ID,
-		&i.GooglePlaceID,
+		&i.ExternalPlaceID,
 		&i.Name,
 		&i.Address,
 		&i.Lat,
@@ -50,30 +50,30 @@ func (q *Queries) GetPlaceByID(ctx context.Context, id int64) (Place, error) {
 }
 
 const upsertPlace = `-- name: UpsertPlace :one
-INSERT INTO places (google_place_id, name, address, lat, lng, category)
+INSERT INTO places (external_place_id, name, address, lat, lng, category)
 VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (google_place_id) DO UPDATE SET
+ON CONFLICT (external_place_id) DO UPDATE SET
     name = EXCLUDED.name,
     address = EXCLUDED.address,
     lat = EXCLUDED.lat,
     lng = EXCLUDED.lng,
     category = EXCLUDED.category,
     fetched_at = now()
-RETURNING id, google_place_id, name, address, lat, lng, category, fetched_at
+RETURNING id, external_place_id, name, address, lat, lng, category, fetched_at
 `
 
 type UpsertPlaceParams struct {
-	GooglePlaceID string
-	Name          string
-	Address       string
-	Lat           float64
-	Lng           float64
-	Category      string
+	ExternalPlaceID string
+	Name            string
+	Address         string
+	Lat             float64
+	Lng             float64
+	Category        string
 }
 
 func (q *Queries) UpsertPlace(ctx context.Context, arg UpsertPlaceParams) (Place, error) {
 	row := q.db.QueryRow(ctx, upsertPlace,
-		arg.GooglePlaceID,
+		arg.ExternalPlaceID,
 		arg.Name,
 		arg.Address,
 		arg.Lat,
@@ -83,7 +83,7 @@ func (q *Queries) UpsertPlace(ctx context.Context, arg UpsertPlaceParams) (Place
 	var i Place
 	err := row.Scan(
 		&i.ID,
-		&i.GooglePlaceID,
+		&i.ExternalPlaceID,
 		&i.Name,
 		&i.Address,
 		&i.Lat,

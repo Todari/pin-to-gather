@@ -23,28 +23,25 @@ func TestSearchPlaces(t *testing.T) {
 	boardID := createBoard(t, ts, me.Token, "검색 테스트")
 
 	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-search-1",
-		Name:          "카페 온도",
-		Address:       "서울 강남구 1",
-		Lat:           37.1,
-		Lng:           127.1,
-		Category:      "cafe",
+		Name:     "카페 온도",
+		Address:  "서울 강남구 1",
+		Lat:      37.1,
+		Lng:      127.1,
+		Category: "cafe",
 	})
 	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-search-2",
-		Name:          "카페 온도 2호점",
-		Address:       "서울 강남구 2",
-		Lat:           37.2,
-		Lng:           127.2,
-		Category:      "cafe",
+		Name:     "카페 온도 2호점",
+		Address:  "서울 강남구 2",
+		Lat:      37.2,
+		Lng:      127.2,
+		Category: "cafe",
 	})
 	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-other",
-		Name:          "전혀 다른 이름",
-		Address:       "서울 강남구 3",
-		Lat:           37.3,
-		Lng:           127.3,
-		Category:      "restaurant",
+		Name:     "전혀 다른 이름",
+		Address:  "서울 강남구 3",
+		Lat:      37.3,
+		Lng:      127.3,
+		Category: "restaurant",
 	})
 
 	res := get(t, ts.URL+"/api/boards/"+boardID+"/search?q="+url.QueryEscape("카페 온도"), me.Token)
@@ -64,8 +61,8 @@ func TestSearchPlaces(t *testing.T) {
 
 	var placeCount int
 	if err := pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM places WHERE google_place_id IN ($1, $2)`,
-		"ChIJ-search-1", "ChIJ-search-2").Scan(&placeCount); err != nil {
+		`SELECT count(*) FROM places WHERE name IN ($1, $2)`,
+		"카페 온도", "카페 온도 2호점").Scan(&placeCount); err != nil {
 		t.Fatal(err)
 	}
 	if placeCount != 2 {
@@ -94,12 +91,11 @@ func TestSearchBroadcastsActivity(t *testing.T) {
 	boardID := createBoard(t, ts, searcher.Token, "검색 방송")
 
 	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-broadcast-1",
-		Name:          "이천 쌀국수",
-		Address:       "경기 이천시",
-		Lat:           37.0,
-		Lng:           127.0,
-		Category:      "restaurant",
+		Name:     "이천 쌀국수",
+		Address:  "경기 이천시",
+		Lat:      37.0,
+		Lng:      127.0,
+		Category: "restaurant",
 	})
 
 	conn := dialWS(t, ts, boardID, bob.Token)
@@ -169,8 +165,8 @@ func TestSearchRequiresAuth(t *testing.T) {
 
 func TestSearchNoKeyReturns503(t *testing.T) {
 	pool := testdb.New(t)
-	cfg := config.Config{CORSOrigin: "http://localhost:3000"} // GooglePlacesAPIKey 비움
-	pl := places.New(cfg.PlacesBaseURL, cfg.GooglePlacesAPIKey)
+	cfg := config.Config{CORSOrigin: "http://localhost:3000"} // NaverClientID 비움
+	pl := places.New(cfg.PlacesBaseURL, cfg.NaverClientID, cfg.NaverClientSecret)
 	srv := httpapi.NewServer(cfg, pool, ws.NewManager(time.Minute), pl)
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
@@ -192,7 +188,7 @@ func TestSearchNoKeyReturns503(t *testing.T) {
 	}
 }
 
-func TestSearchGoogleErrorReturns502(t *testing.T) {
+func TestSearchUpstreamErrorReturns502(t *testing.T) {
 	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
@@ -200,17 +196,18 @@ func TestSearchGoogleErrorReturns502(t *testing.T) {
 
 	pool := testdb.New(t)
 	cfg := config.Config{
-		CORSOrigin:         "http://localhost:3000",
-		GooglePlacesAPIKey: "test-key",
-		PlacesBaseURL:      failing.URL,
+		CORSOrigin:        "http://localhost:3000",
+		NaverClientID:     "test-client-id",
+		NaverClientSecret: "test-client-secret",
+		PlacesBaseURL:     failing.URL,
 	}
-	pl := places.New(cfg.PlacesBaseURL, cfg.GooglePlacesAPIKey)
+	pl := places.New(cfg.PlacesBaseURL, cfg.NaverClientID, cfg.NaverClientSecret)
 	srv := httpapi.NewServer(cfg, pool, ws.NewManager(time.Minute), pl)
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 
 	me := createUser(t, ts)
-	boardID := createBoard(t, ts, me.Token, "구글 오류")
+	boardID := createBoard(t, ts, me.Token, "업스트림 오류")
 
 	res := get(t, ts.URL+"/api/boards/"+boardID+"/search?q=x", me.Token)
 	if res.StatusCode != http.StatusBadGateway {

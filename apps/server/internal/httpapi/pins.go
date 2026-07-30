@@ -15,7 +15,6 @@ import (
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi/respond"
-	"github.com/Todari/pin-to-gather/apps/server/internal/places"
 	"github.com/Todari/pin-to-gather/apps/server/protocol"
 )
 
@@ -118,11 +117,11 @@ func (s *Server) handleListPins(w http.ResponseWriter, r *http.Request) {
 			ID:      row.ID,
 			BoardID: row.BoardID,
 			Place: protocol.Place{
-				GooglePlaceID: row.GooglePlaceID,
-				Name:          row.Name,
-				Address:       row.Address,
-				Location:      protocol.LatLng{Lat: row.Lat, Lng: row.Lng},
-				Category:      row.Category,
+				PlaceID:  row.ExternalPlaceID,
+				Name:     row.Name,
+				Address:  row.Address,
+				Location: protocol.LatLng{Lat: row.Lat, Lng: row.Lng},
+				Category: row.Category,
 			},
 			State:         string(row.State),
 			FirstViewedBy: row.FirstViewedBy,
@@ -138,10 +137,10 @@ func (s *Server) handleListPins(w http.ResponseWriter, r *http.Request) {
 	}{Items: items})
 }
 
-// handleUpsertPin: 장소 확보(캐시/Google 조회, 외부 HTTP 포함)는 tx 밖에서 끝내고, place.ID가
-// 확보된 뒤에만 UpsertTracePin을 짧은 tx로 커밋한다. 외부 호출을 tx 안에 두면 커넥션을 쥔 채
-// Google 응답을 기다리게 되어 풀 고갈 벡터가 되므로 분리한다. 이미 pinned인 장소를 다시
-// 방문해도(멱등 POST) UpsertTracePin의 자기 대입 트릭 덕에 pinned가 유지된다.
+// handleUpsertPin: 장소 확보는 DB 캐시 조회만으로 tx 밖에서 끝내고(외부 HTTP 의존 없음),
+// place.ID가 확보된 뒤에만 UpsertTracePin을 짧은 tx로 커밋한다. 캐시에 없는 장소는 먼저
+// 검색(handleSearch)해야 한다 — 404로 안내한다. 이미 pinned인 장소를 다시 방문해도
+// (멱등 POST) UpsertTracePin의 자기 대입 트릭 덕에 pinned가 유지된다.
 func (s *Server) handleUpsertPin(w http.ResponseWriter, r *http.Request) {
 	boardID := chi.URLParam(r, "boardID")
 	if _, err := uuid.Parse(boardID); err != nil {
@@ -161,21 +160,16 @@ func (s *Server) handleUpsertPin(w http.ResponseWriter, r *http.Request) {
 		respond.Error(w, http.StatusBadRequest, "잘못된 요청 본문입니다")
 		return
 	}
-	if strings.TrimSpace(body.GooglePlaceID) == "" {
-		respond.Error(w, http.StatusBadRequest, "googlePlaceId가 필요합니다")
-		return
-	}
-
-	if s.places == nil || s.cfg.GooglePlacesAPIKey == "" {
-		respond.Error(w, http.StatusServiceUnavailable, "장소 검색을 사용할 수 없습니다")
+	if strings.TrimSpace(body.PlaceID) == "" {
+		respond.Error(w, http.StatusBadRequest, "placeId가 필요합니다")
 		return
 	}
 
 	me := userFrom(r.Context())
 
-	place, err := s.ensurePlace(r.Context(), s.q, body.GooglePlaceID)
-	if errors.Is(err, places.ErrNotFound) {
-		respond.Error(w, http.StatusNotFound, "장소를 찾을 수 없습니다")
+	place, err := s.getCachedPlace(r.Context(), s.q, body.PlaceID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		respond.Error(w, http.StatusNotFound, "장소를 찾을 수 없습니다. 먼저 검색해주세요")
 		return
 	}
 	if err != nil {

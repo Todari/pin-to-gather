@@ -1,10 +1,11 @@
-// Package fake는 Google Places API(New)를 흉내 내는 httptest 기반 페이크 서버다.
+// Package fake는 네이버 지역검색 API를 흉내 내는 httptest 기반 페이크 서버다.
 // places 클라이언트 테스트와 httpapi 통합 테스트가 공용으로 쓴다.
 package fake
 
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,10 +15,11 @@ import (
 	"github.com/Todari/pin-to-gather/apps/server/internal/places"
 )
 
-// Server는 등록된 장소 맵으로 응답하고, 마지막 요청(헤더·바디)과 총 호출 횟수를 기록한다.
+// Server는 등록된 장소 목록에서 이름이 검색어를 포함하는 항목으로 응답하고, 마지막
+// 요청(헤더·쿼리)과 총 호출 횟수를 기록한다.
 type Server struct {
 	mu        sync.Mutex
-	places    map[string]places.Place
+	places    []places.Place
 	callCount int
 	lastReq   *http.Request
 
@@ -25,30 +27,30 @@ type Server struct {
 }
 
 func NewServer() *Server {
-	s := &Server{places: make(map[string]places.Place)}
+	s := &Server{}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/places:searchText", s.handleSearchText)
-	mux.HandleFunc("GET /v1/places/{id}", s.handleDetails)
+	mux.HandleFunc("GET /v1/search/local.json", s.handleSearch)
 	s.ts = httptest.NewServer(mux)
 	return s
 }
 
-// Add는 조회 가능한 장소를 등록한다(GooglePlaceID로 색인).
+// Add는 검색으로 조회 가능한 장소를 등록한다. ExternalPlaceID는 실제 클라이언트가
+// 응답(title/roadAddress)에서 재계산하므로 여기서는 쓰이지 않는다.
 func (s *Server) Add(p places.Place) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.places[p.GooglePlaceID] = p
+	s.places = append(s.places, p)
 }
 
-// CallCount는 SearchText·Details 요청을 합산한 총 호출 횟수다.
+// CallCount는 SearchText 요청 총 호출 횟수다.
 func (s *Server) CallCount() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.callCount
 }
 
-// LastRequest는 마지막으로 받은 요청의 복제본이다(Header 조회, Body 재독 가능).
+// LastRequest는 마지막으로 받은 요청의 복제본이다(Header·쿼리 조회 가능).
 func (s *Server) LastRequest() *http.Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,8 +60,8 @@ func (s *Server) LastRequest() *http.Request {
 func (s *Server) URL() string { return s.ts.URL }
 func (s *Server) Close()      { s.ts.Close() }
 
-// record는 요청 본문을 읽어 반환하고, 헤더·바디를 재독 가능한 형태로 복제해 기록한다.
-func (s *Server) record(r *http.Request) []byte {
+// record는 요청 본문을 읽어 재독 가능한 형태로 복제하고 헤더·쿼리를 기록한다.
+func (s *Server) record(r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	clone := r.Clone(r.Context())
 	clone.Body = io.NopCloser(bytes.NewReader(body))
@@ -68,85 +70,48 @@ func (s *Server) record(r *http.Request) []byte {
 	s.callCount++
 	s.lastReq = clone
 	s.mu.Unlock()
-	return body
 }
 
-func (s *Server) handleSearchText(w http.ResponseWriter, r *http.Request) {
-	body := s.record(r)
+func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
+	s.record(r)
 
-	var reqBody struct {
-		TextQuery string `json:"textQuery"`
-	}
-	_ = json.Unmarshal(body, &reqBody)
-
+	query := r.URL.Query().Get("query")
 	s.mu.Lock()
-	var matches []googlePlace
+	var items []naverItem
 	for _, p := range s.places {
-		if strings.Contains(p.Name, reqBody.TextQuery) {
-			matches = append(matches, toGooglePlace(p))
+		if strings.Contains(p.Name, query) {
+			items = append(items, toNaverItem(p))
 		}
 	}
 	s.mu.Unlock()
 
 	writeJSON(w, http.StatusOK, struct {
-		Places []googlePlace `json:"places"`
-	}{Places: matches})
+		Items []naverItem `json:"items"`
+	}{Items: items})
 }
 
-func (s *Server) handleDetails(w http.ResponseWriter, r *http.Request) {
-	s.record(r)
+// naverItem은 네이버 지역검색 API 응답 아이템 형태를 흉내 낸다.
+type naverItem struct {
+	Title       string `json:"title"`
+	Address     string `json:"address"`
+	RoadAddress string `json:"roadAddress"`
+	Mapx        string `json:"mapx"`
+	Mapy        string `json:"mapy"`
+	Category    string `json:"category"`
+}
 
-	id := r.PathValue("id")
-	s.mu.Lock()
-	p, ok := s.places[id]
-	s.mu.Unlock()
-	if !ok {
-		writeJSON(w, http.StatusNotFound, googleError{
-			Error: googleErrorBody{
-				Code:    http.StatusNotFound,
-				Message: "장소를 찾을 수 없습니다",
-				Status:  "NOT_FOUND",
-			},
-		})
-		return
+// toNaverItem은 Place를 네이버 응답 형태로 역변환한다. title은 실제 API의 검색어
+// 강조 표시를 흉내 내 <b></b>로 감싸고(클라이언트의 태그 스트립 검증용), 좌표는
+// mapx/mapy 문자열(1e7 스케일 정수)로 되돌린다.
+func toNaverItem(p places.Place) naverItem {
+	return naverItem{
+		Title:       "<b>" + p.Name + "</b>",
+		Address:     p.Address,
+		RoadAddress: p.Address,
+		Mapx:        fmt.Sprintf("%.0f", p.Lng*1e7),
+		Mapy:        fmt.Sprintf("%.0f", p.Lat*1e7),
+		Category:    p.Category,
 	}
-	writeJSON(w, http.StatusOK, toGooglePlace(p))
-}
-
-// googlePlace는 Google Places API(New) 응답 형태를 흉내 낸다.
-type googlePlace struct {
-	ID          string `json:"id"`
-	DisplayName struct {
-		Text string `json:"text"`
-	} `json:"displayName"`
-	FormattedAddress string `json:"formattedAddress"`
-	Location         struct {
-		Latitude  float64 `json:"latitude"`
-		Longitude float64 `json:"longitude"`
-	} `json:"location"`
-	PrimaryType string `json:"primaryType"`
-}
-
-func toGooglePlace(p places.Place) googlePlace {
-	gp := googlePlace{
-		ID:               p.GooglePlaceID,
-		FormattedAddress: p.Address,
-		PrimaryType:      p.Category,
-	}
-	gp.DisplayName.Text = p.Name
-	gp.Location.Latitude = p.Lat
-	gp.Location.Longitude = p.Lng
-	return gp
-}
-
-type googleErrorBody struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-	Status  string `json:"status"`
-}
-
-type googleError struct {
-	Error googleErrorBody `json:"error"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

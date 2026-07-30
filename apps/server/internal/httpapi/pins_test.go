@@ -83,23 +83,27 @@ func listPins(t *testing.T, ts *httptest.Server, boardID, token string) []pinPay
 	return body.Items
 }
 
+// pinPlaceBody는 POST pins 요청 본문을 조립한다.
+func pinPlaceBody(placeID string) string {
+	return `{"placeId":"` + placeID + `"}`
+}
+
 // (a)(b)(c)(g): 생성 → 멱등 → pinned 전환/복귀 → pinned 상태에서 재-POST해도 유지.
 func TestPinLifecycle(t *testing.T) {
 	ts, _, fs := newPlacesTestServer(t)
 	me := createUser(t, ts)
 	boardID := createBoard(t, ts, me.Token, "핀 테스트")
 
-	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-pin-1",
-		Name:          "핀 카페",
-		Address:       "서울 강남구",
-		Lat:           37.5,
-		Lng:           127.0,
-		Category:      "cafe",
+	place := seedPlace(t, ts, me.Token, boardID, fs, places.Place{
+		Name:     "핀 카페",
+		Address:  "서울 강남구",
+		Lat:      37.5,
+		Lng:      127.0,
+		Category: "cafe",
 	})
 
 	// (a) trace 생성
-	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-pin-1"}`)
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody(place.PlaceID))
 	if res.StatusCode != http.StatusCreated {
 		t.Fatalf("생성 status = %d, want 201", res.StatusCode)
 	}
@@ -111,7 +115,7 @@ func TestPinLifecycle(t *testing.T) {
 	if pin.State != "trace" {
 		t.Fatalf("state = %q, want trace", pin.State)
 	}
-	if pin.Place.GooglePlaceID != "ChIJ-pin-1" || pin.Place.Name != "핀 카페" {
+	if pin.Place.PlaceID != place.PlaceID || pin.Place.Name != "핀 카페" {
 		t.Fatalf("place 필드 불일치: %+v", pin.Place)
 	}
 
@@ -119,12 +123,12 @@ func TestPinLifecycle(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("핀 개수 = %d, want 1", len(items))
 	}
-	if items[0].Place.GooglePlaceID != "ChIJ-pin-1" {
+	if items[0].Place.PlaceID != place.PlaceID {
 		t.Fatalf("목록 place 불일치: %+v", items[0].Place)
 	}
 
 	// (b) 멱등: 같은 장소 재-POST
-	res2 := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-pin-1"}`)
+	res2 := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody(place.PlaceID))
 	if res2.StatusCode != http.StatusCreated {
 		t.Fatalf("재-POST status = %d, want 201", res2.StatusCode)
 	}
@@ -166,7 +170,7 @@ func TestPinLifecycle(t *testing.T) {
 	// (g) pinned 상태에서 재-POST(trace upsert)해도 pinned 유지
 	res5 := patchJSON(t, ts, "/api/pins/"+pinIDStr, me.Token, `{"state":"pinned"}`)
 	res5.Body.Close()
-	res6 := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-pin-1"}`)
+	res6 := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody(place.PlaceID))
 	if res6.StatusCode != http.StatusCreated {
 		t.Fatalf("재-POST(pinned 유지) status = %d, want 201", res6.StatusCode)
 	}
@@ -187,16 +191,15 @@ func TestPinFavorite(t *testing.T) {
 	other := createUser(t, ts)
 	boardID := createBoard(t, ts, me.Token, "즐겨찾기 테스트")
 
-	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-fav-1",
-		Name:          "즐겨찾기 카페",
-		Address:       "서울",
-		Lat:           37.5,
-		Lng:           127.0,
-		Category:      "cafe",
+	place := seedPlace(t, ts, me.Token, boardID, fs, places.Place{
+		Name:     "즐겨찾기 카페",
+		Address:  "서울",
+		Lat:      37.5,
+		Lng:      127.0,
+		Category: "cafe",
 	})
 
-	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-fav-1"}`)
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody(place.PlaceID))
 	var pin pinPayload
 	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
 		t.Fatal(err)
@@ -241,19 +244,18 @@ func TestPinBroadcastsEvents(t *testing.T) {
 	watcher := createUser(t, ts)
 	boardID := createBoard(t, ts, me.Token, "핀 방송")
 
-	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-broadcast-pin",
-		Name:          "방송 카페",
-		Address:       "서울",
-		Lat:           37.5,
-		Lng:           127.0,
-		Category:      "cafe",
+	place := seedPlace(t, ts, me.Token, boardID, fs, places.Place{
+		Name:     "방송 카페",
+		Address:  "서울",
+		Lat:      37.5,
+		Lng:      127.0,
+		Category: "cafe",
 	})
 
 	conn := dialWS(t, ts, boardID, watcher.Token)
 	readWS(t, conn) // welcome 수신 = 접속 완료
 
-	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-broadcast-pin"}`)
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody(place.PlaceID))
 	var pin pinPayload
 	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
 		t.Fatal(err)
@@ -316,16 +318,15 @@ func TestPinValidation(t *testing.T) {
 	me := createUser(t, ts)
 	boardID := createBoard(t, ts, me.Token, "핀 검증")
 
-	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-validate-1",
-		Name:          "검증 카페",
-		Address:       "서울",
-		Lat:           37.5,
-		Lng:           127.0,
-		Category:      "cafe",
+	place := seedPlace(t, ts, me.Token, boardID, fs, places.Place{
+		Name:     "검증 카페",
+		Address:  "서울",
+		Lat:      37.5,
+		Lng:      127.0,
+		Category: "cafe",
 	})
 
-	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-validate-1"}`)
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody(place.PlaceID))
 	var pin pinPayload
 	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
 		t.Fatal(err)
@@ -355,7 +356,7 @@ func TestPinValidation(t *testing.T) {
 		r.Body.Close()
 	}
 
-	if r := postJSON(t, ts, "/api/boards/"+boardID+"/pins", "", `{"googlePlaceId":"ChIJ-validate-1"}`); r.StatusCode != http.StatusUnauthorized {
+	if r := postJSON(t, ts, "/api/boards/"+boardID+"/pins", "", pinPlaceBody(place.PlaceID)); r.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("무인증 POST: status = %d, want 401", r.StatusCode)
 	} else {
 		r.Body.Close()
@@ -377,6 +378,26 @@ func TestPinValidation(t *testing.T) {
 	}
 }
 
+// 캐시에 없는 장소(검색으로 확보하지 않음)로 POST하면 404여야 한다(캐시 전용 정책).
+func TestPinCreateWithoutCachedPlaceReturns404(t *testing.T) {
+	ts, _, _ := newPlacesTestServer(t)
+	me := createUser(t, ts)
+	boardID := createBoard(t, ts, me.Token, "미캐시 핀 생성")
+
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody("never-searched"))
+	if res.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", res.StatusCode)
+	}
+	var body struct {
+		Error string `json:"error"`
+	}
+	_ = json.NewDecoder(res.Body).Decode(&body)
+	res.Body.Close()
+	if body.Error != "장소를 찾을 수 없습니다. 먼저 검색해주세요" {
+		t.Fatalf("에러 메시지 = %q", body.Error)
+	}
+}
+
 // 보드 UUID를 모르는(=참여한 적 없는) 유저는 실존 pinID를 순회로 알아내도 조작할 수 없어야
 // 한다. 핀이 없는 경우와 동일하게 404 "핀을 찾을 수 없습니다"로 응답해 존재 자체를 숨긴다.
 func TestPinMutationRequiresBoardMembership(t *testing.T) {
@@ -385,16 +406,15 @@ func TestPinMutationRequiresBoardMembership(t *testing.T) {
 	outsider := createUser(t, ts) // 보드 생성도, WS 접속도 하지 않음 = 비멤버
 	boardID := createBoard(t, ts, me.Token, "멤버십 검사")
 
-	fs.Add(places.Place{
-		GooglePlaceID: "ChIJ-membership-1",
-		Name:          "멤버십 카페",
-		Address:       "서울",
-		Lat:           37.5,
-		Lng:           127.0,
-		Category:      "cafe",
+	place := seedPlace(t, ts, me.Token, boardID, fs, places.Place{
+		Name:     "멤버십 카페",
+		Address:  "서울",
+		Lat:      37.5,
+		Lng:      127.0,
+		Category: "cafe",
 	})
 
-	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, `{"googlePlaceId":"ChIJ-membership-1"}`)
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody(place.PlaceID))
 	var pin pinPayload
 	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
 		t.Fatal(err)

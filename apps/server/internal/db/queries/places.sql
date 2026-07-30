@@ -1,7 +1,7 @@
 -- name: UpsertPlace :one
-INSERT INTO places (google_place_id, name, address, lat, lng, category)
+INSERT INTO places (external_place_id, name, address, lat, lng, category)
 VALUES ($1, $2, $3, $4, $5, $6)
-ON CONFLICT (google_place_id) DO UPDATE SET
+ON CONFLICT (external_place_id) DO UPDATE SET
     name = EXCLUDED.name,
     address = EXCLUDED.address,
     lat = EXCLUDED.lat,
@@ -10,8 +10,8 @@ ON CONFLICT (google_place_id) DO UPDATE SET
     fetched_at = now()
 RETURNING *;
 
--- name: GetPlaceByGoogleID :one
-SELECT * FROM places WHERE google_place_id = $1;
+-- name: GetPlaceByExternalID :one
+SELECT * FROM places WHERE external_place_id = $1;
 
 -- name: GetPlaceByID :one
 SELECT * FROM places WHERE id = $1;

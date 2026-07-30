@@ -30,11 +30,12 @@ func newTestServer(t *testing.T) *httptest.Server {
 	fs := fake.NewServer()
 	t.Cleanup(fs.Close)
 	cfg := config.Config{
-		CORSOrigin:         "http://localhost:3000",
-		GooglePlacesAPIKey: "test-google-places-key",
-		PlacesBaseURL:      fs.URL(),
+		CORSOrigin:        "http://localhost:3000",
+		NaverClientID:     "test-naver-client-id",
+		NaverClientSecret: "test-naver-client-secret",
+		PlacesBaseURL:     fs.URL(),
 	}
-	pl := places.New(cfg.PlacesBaseURL, cfg.GooglePlacesAPIKey)
+	pl := places.New(cfg.PlacesBaseURL, cfg.NaverClientID, cfg.NaverClientSecret)
 	srv := httpapi.NewServer(cfg, pool, ws.NewManager(time.Minute), pl)
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)

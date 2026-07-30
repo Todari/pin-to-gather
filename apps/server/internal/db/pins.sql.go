@@ -82,7 +82,7 @@ SELECT
     p.pinned_by,
     p.pinned_at,
     p.created_at,
-    pl.google_place_id,
+    pl.external_place_id,
     pl.name,
     pl.address,
     pl.lat,
@@ -102,21 +102,21 @@ type ListBoardPinsParams struct {
 }
 
 type ListBoardPinsRow struct {
-	ID            int64
-	BoardID       string
-	State         PinState
-	FirstViewedBy string
-	PinnedBy      *string
-	PinnedAt      *time.Time
-	CreatedAt     time.Time
-	GooglePlaceID string
-	Name          string
-	Address       string
-	Lat           float64
-	Lng           float64
-	Category      string
-	FavoriteCount int64
-	FavoritedByMe bool
+	ID              int64
+	BoardID         string
+	State           PinState
+	FirstViewedBy   string
+	PinnedBy        *string
+	PinnedAt        *time.Time
+	CreatedAt       time.Time
+	ExternalPlaceID string
+	Name            string
+	Address         string
+	Lat             float64
+	Lng             float64
+	Category        string
+	FavoriteCount   int64
+	FavoritedByMe   bool
 }
 
 func (q *Queries) ListBoardPins(ctx context.Context, arg ListBoardPinsParams) ([]ListBoardPinsRow, error) {
@@ -136,7 +136,7 @@ func (q *Queries) ListBoardPins(ctx context.Context, arg ListBoardPinsParams) ([
 			&i.PinnedBy,
 			&i.PinnedAt,
 			&i.CreatedAt,
-			&i.GooglePlaceID,
+			&i.ExternalPlaceID,
 			&i.Name,
 			&i.Address,
 			&i.Lat,

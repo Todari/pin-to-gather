@@ -84,14 +84,14 @@ type Pin struct {
 }
 
 type Place struct {
-	ID            int64
-	GooglePlaceID string
-	Name          string
-	Address       string
-	Lat           float64
-	Lng           float64
-	Category      string
-	FetchedAt     time.Time
+	ID              int64
+	ExternalPlaceID string
+	Name            string
+	Address         string
+	Lat             float64
+	Lng             float64
+	Category        string
+	FetchedAt       time.Time
 }
 
 type SearchLog struct {

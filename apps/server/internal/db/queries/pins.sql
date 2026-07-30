@@ -42,7 +42,7 @@ SELECT
     p.pinned_by,
     p.pinned_at,
     p.created_at,
-    pl.google_place_id,
+    pl.external_place_id,
     pl.name,
     pl.address,
     pl.lat,

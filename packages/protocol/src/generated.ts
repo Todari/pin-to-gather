@@ -24,7 +24,7 @@ export interface Board {
   members: BoardMember[];
 }
 export interface Place {
-  googlePlaceId: string;
+  placeId: string;
   name: string;
   address: string;
   location: LatLng;
@@ -50,7 +50,7 @@ export interface CreateBoardRequest {
   title: string;
 }
 export interface UpsertPinRequest {
-  googlePlaceId: string;
+  placeId: string;
 }
 export interface SetPinStateRequest {
   state: 'trace' | 'pinned';

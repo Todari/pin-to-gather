@@ -27,7 +27,8 @@ type Server struct {
 
 // NewServer는 pool이 nil이어도 동작한다(TestHealthz 등 DB 미사용 테스트용) — 이 경우 q는 nil로 남는다.
 // pool 자체도 보관해 Task 5의 트랜잭션에서 재사용한다. pl(Places 클라이언트)이 nil이거나
-// cfg.GooglePlacesAPIKey가 비어 있으면 장소 조회 핸들러는 503을 반환한다.
+// cfg.NaverClientID가 비어 있으면 검색 핸들러는 503을 반환한다(장소 조회 자체는 DB 캐시
+// 전용이라 이 조건과 무관하다).
 func NewServer(cfg config.Config, pool *pgxpool.Pool, hubs *ws.Manager, pl *places.Client) *Server {
 	s := &Server{
 		cfg:    cfg,
@@ -82,7 +83,7 @@ func (s *Server) Router() http.Handler {
 			r.Patch("/pins/{pinID}", s.handleSetPinState)
 			r.Put("/pins/{pinID}/favorite", s.handleAddFavorite)
 			r.Delete("/pins/{pinID}/favorite", s.handleRemoveFavorite)
-			r.Get("/places/{googlePlaceID}", s.handleGetPlace)
+			r.Get("/places/{placeID}", s.handleGetPlace)
 		})
 	})
 
