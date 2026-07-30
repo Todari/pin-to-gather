@@ -8,8 +8,6 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type PinState string
@@ -80,8 +78,8 @@ type Pin struct {
 	PlaceID       int64
 	State         PinState
 	FirstViewedBy string
-	PinnedBy      pgtype.UUID
-	PinnedAt      pgtype.Timestamptz
+	PinnedBy      *string
+	PinnedAt      *time.Time
 	CreatedAt     time.Time
 }
 

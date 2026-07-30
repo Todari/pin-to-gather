@@ -8,8 +8,9 @@ import (
 	"time"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
-	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi"
+	"github.com/Todari/pin-to-gather/apps/server/internal/places"
+	"github.com/Todari/pin-to-gather/apps/server/internal/places/fake"
 	"github.com/Todari/pin-to-gather/apps/server/internal/testdb"
 	"github.com/Todari/pin-to-gather/apps/server/internal/ws"
 )
@@ -26,7 +27,15 @@ type userPayload struct {
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	pool := testdb.New(t)
-	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, db.New(pool), ws.NewManager(time.Minute))
+	fs := fake.NewServer()
+	t.Cleanup(fs.Close)
+	cfg := config.Config{
+		CORSOrigin:         "http://localhost:3000",
+		GooglePlacesAPIKey: "test-google-places-key",
+		PlacesBaseURL:      fs.URL(),
+	}
+	pl := places.New(cfg.PlacesBaseURL, cfg.GooglePlacesAPIKey)
+	srv := httpapi.NewServer(cfg, pool, ws.NewManager(time.Minute), pl)
 	ts := httptest.NewServer(srv.Router())
 	t.Cleanup(ts.Close)
 	return ts

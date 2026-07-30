@@ -15,6 +15,7 @@ import (
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi"
+	"github.com/Todari/pin-to-gather/apps/server/internal/places"
 	"github.com/Todari/pin-to-gather/apps/server/internal/ws"
 )
 
@@ -32,7 +33,8 @@ func main() {
 	defer pool.Close()
 
 	hubs := ws.NewManager(60 * time.Second)
-	srv := httpapi.NewServer(cfg, db.New(pool), hubs)
+	pl := places.New(cfg.PlacesBaseURL, cfg.GooglePlacesAPIKey)
+	srv := httpapi.NewServer(cfg, pool, hubs, pl)
 
 	httpSrv := &http.Server{
 		Addr:              ":" + cfg.Port,

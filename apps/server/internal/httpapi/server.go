@@ -7,25 +7,33 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/gorilla/websocket"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Todari/pin-to-gather/apps/server/internal/config"
 	"github.com/Todari/pin-to-gather/apps/server/internal/db"
 	"github.com/Todari/pin-to-gather/apps/server/internal/httpapi/respond"
+	"github.com/Todari/pin-to-gather/apps/server/internal/places"
 	"github.com/Todari/pin-to-gather/apps/server/internal/ws"
 )
 
 type Server struct {
 	cfg      config.Config
+	pool     *pgxpool.Pool
 	q        *db.Queries
 	hubs     *ws.Manager
+	places   *places.Client
 	upgrader websocket.Upgrader
 }
 
-func NewServer(cfg config.Config, q *db.Queries, hubs *ws.Manager) *Server {
-	return &Server{
-		cfg:  cfg,
-		q:    q,
-		hubs: hubs,
+// NewServer는 pool이 nil이어도 동작한다(TestHealthz 등 DB 미사용 테스트용) — 이 경우 q는 nil로 남는다.
+// pool 자체도 보관해 Task 5의 트랜잭션에서 재사용한다. pl(Places 클라이언트)이 nil이거나
+// cfg.GooglePlacesAPIKey가 비어 있으면 장소 조회 핸들러는 503을 반환한다.
+func NewServer(cfg config.Config, pool *pgxpool.Pool, hubs *ws.Manager, pl *places.Client) *Server {
+	s := &Server{
+		cfg:    cfg,
+		pool:   pool,
+		hubs:   hubs,
+		places: pl,
 		upgrader: websocket.Upgrader{
 			Subprotocols: []string{wsSubprotocol},
 			CheckOrigin: func(r *http.Request) bool {
@@ -34,6 +42,10 @@ func NewServer(cfg config.Config, q *db.Queries, hubs *ws.Manager) *Server {
 			},
 		},
 	}
+	if pool != nil {
+		s.q = db.New(pool)
+	}
+	return s
 }
 
 func (s *Server) Router() http.Handler {
@@ -64,6 +76,7 @@ func (s *Server) Router() http.Handler {
 			})
 			r.Post("/boards", s.handleCreateBoard)
 			r.Get("/boards/{boardID}", s.handleGetBoard)
+			r.Get("/places/{googlePlaceID}", s.handleGetPlace)
 		})
 	})
 

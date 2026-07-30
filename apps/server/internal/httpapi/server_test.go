@@ -12,7 +12,7 @@ import (
 )
 
 func TestHealthz(t *testing.T) {
-	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, nil, ws.NewManager(time.Minute))
+	srv := httpapi.NewServer(config.Config{CORSOrigin: "http://localhost:3000"}, nil, ws.NewManager(time.Minute), nil)
 	ts := httptest.NewServer(srv.Router())
 	defer ts.Close()
 
