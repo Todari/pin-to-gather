@@ -3,6 +3,7 @@ package httpapi
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -29,6 +30,10 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(p, wsTokenPrefix) {
 			token = strings.TrimPrefix(p, wsTokenPrefix)
 		}
+	}
+	if !slices.Contains(websocket.Subprotocols(r), wsSubprotocol) {
+		respond.Error(w, http.StatusBadRequest, "지원하지 않는 프로토콜 버전입니다")
+		return
 	}
 	if token == "" {
 		respond.Error(w, http.StatusUnauthorized, "인증이 필요합니다")

@@ -19,7 +19,7 @@ func marshal(t *testing.T, v any) string {
 
 func TestWireFormat(t *testing.T) {
 	got := marshal(t, protocol.ViewportIn{
-		Type:   "viewport",
+		Type:   protocol.TypeViewport,
 		Bounds: protocol.Bounds{MinLat: 1, MinLng: 2, MaxLat: 3, MaxLng: 4},
 		Zoom:   12,
 	})
@@ -29,7 +29,7 @@ func TestWireFormat(t *testing.T) {
 	}
 
 	got = marshal(t, protocol.CursorOut{
-		Type: "cursor", UserID: "u1", Pos: protocol.LatLng{Lat: 37.5, Lng: 127.0},
+		Type: protocol.TypeCursor, UserID: "u1", Pos: protocol.LatLng{Lat: 37.5, Lng: 127.0},
 	})
 	want = `{"type":"cursor","userId":"u1","pos":{"lat":37.5,"lng":127}}`
 	if got != want {

@@ -118,13 +118,17 @@ func (h *Hub) run() {
 func (h *Hub) addClient(c *Client) {
 	h.clients[c] = struct{}{}
 	h.conns[c.user.ID]++
-	if h.conns[c.user.ID] == 1 {
+	isFirst := h.conns[c.user.ID] == 1
+	if isFirst {
 		h.presence[c.user.ID] = &protocol.PresenceEntry{User: c.user}
+	}
+	// 조인 브로드캐스트 중 킥이 발생해도 신규 클라이언트의 첫 메시지가 항상 welcome이 되도록 먼저 보낸다.
+	h.sendOrKick(c, mustMarshal(h.welcomeFor(c)))
+	if isFirst {
 		h.broadcastExcept(c, mustMarshal(protocol.UserJoined{
 			Type: protocol.TypeUserJoined, User: c.user,
 		}))
 	}
-	h.sendOrKick(c, mustMarshal(h.welcomeFor(c)))
 }
 
 func (h *Hub) removeClient(c *Client) {

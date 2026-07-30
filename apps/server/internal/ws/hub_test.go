@@ -18,7 +18,7 @@ func recv(t *testing.T, c *Client) (string, []byte) {
 	select {
 	case data, ok := <-c.send:
 		if !ok {
-			return "closed", nil
+			t.Fatal("클라이언트가 이미 제거됨 (send 채널 닫힘)")
 		}
 		var env protocol.Envelope
 		if err := json.Unmarshal(data, &env); err != nil {

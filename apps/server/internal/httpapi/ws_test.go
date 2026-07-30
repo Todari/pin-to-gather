@@ -90,6 +90,8 @@ func TestWSAuthAndNotFound(t *testing.T) {
 	dialExpectStatus(t, ts, boardID, []string{"pintogather.v1"}, http.StatusUnauthorized)
 	dialExpectStatus(t, ts, boardID,
 		[]string{"pintogather.v1", "pintogather-token.wrong"}, http.StatusUnauthorized)
+	dialExpectStatus(t, ts, boardID,
+		[]string{"pintogather-token." + me.Token}, http.StatusBadRequest)
 	dialExpectStatus(t, ts, "00000000-0000-0000-0000-000000000000",
 		[]string{"pintogather.v1", "pintogather-token." + me.Token}, http.StatusNotFound)
 	dialExpectStatus(t, ts, "not-a-uuid",
