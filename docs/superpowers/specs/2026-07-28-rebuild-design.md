@@ -19,7 +19,7 @@
 | 결정 | 선택 | 근거 |
 |---|---|---|
 | 사용자 식별 | 익명 게스트 + 나중에 계정 연결 가능한 구조 | 링크만으로 즉시 참여(마찰 최소). 스키마는 계정 승격을 열어둠 |
-| 지도·검색 | Google Maps JS API + Places API 단일 | 해외여행 커버. 국내 롱테일 검색 품질은 양보 |
+| 지도·검색 | 네이버 풀세트: NCP Web Dynamic Map(지도) + 네이버 지역검색 API(검색), 국내 전용 | 2026-07-30 변경 — 구글은 카드 등록 필수라 배제, 기존 NCP 키 보유. 지역검색은 카드 불요 무료(일 25k). 제약: 결과 최대 5건·고유 ID 없음(서버가 title+roadAddress 해시로 생성) |
 | 핀 생명주기 | 자동 흔적(trace) → 명시적 핀(pinned) → 즐겨찾기(⭐) | "남이 봤던 곳"이 자연스럽게 쌓이면서 노이즈는 단계로 구분 |
 | Presence 범위 | 뷰포트 + 커서 + 참여자 + 검색 활동 | 피그마 수준 co-presence가 차별점 |
 | 프로젝트 목표 | 기술 학습·포트폴리오 | 실시간 인프라(WS 허브·프로토콜)를 직접 설계·구현 |
@@ -45,8 +45,9 @@ pin-to-gather/  (Turborepo + pnpm 모노레포)
 - **프로토콜 단일 소스**: `apps/server/protocol/*.go`의 구조체가 정본이고,
   [tygo](https://github.com/gzuidhof/tygo)로 `packages/protocol` TS 타입을 생성한다.
   양쪽 수동 정의(기존 좌표 스왑 버그의 근본 원인)를 구조적으로 제거한다.
-- **Google 키 2개 분리**: 지도 렌더링 키는 프론트(도메인 제한), Places 검색·상세 키는
-  서버 전용. Places 호출은 반드시 서버 프록시를 거친다(쿼터 보호 + 검색 활동 기록 지점).
+- **네이버 키 분리**: NCP 지도 키(ncpKeyId)는 프론트(도메인 제한), 지역검색
+  Client ID/Secret(developers.naver.com)은 서버 전용. 검색 호출은 반드시 서버 프록시를
+  거친다(쿼터 보호 + 검색 활동 기록 지점).
 - **배포**: web은 Vercel, server+Postgres는 Fly.io 또는 Railway(Dockerfile 기반, 추후 확정).
   WebSocket은 서버에 직결(`wss://`), Vercel을 거치지 않는다.
 - **백엔드 프레임워크**: Gin 대신 chi. 표준 `net/http`에 가까워 언어·표준 라이브러리
@@ -58,7 +59,7 @@ pin-to-gather/  (Turborepo + pnpm 모노레포)
 users          — 익명 게스트. id(uuid), nickname, color, token_hash, created_at
 boards         — 보드. id(uuid), title, created_at, updated_at
 board_members  — 참여 이력. (board_id, user_id) PK, joined_at, last_seen_at
-places         — 구글 장소 캐시. id, google_place_id(unique), name, address,
+places         — 외부 장소 캐시. id, external_place_id(unique, title+roadAddress 해시), name, address,
                  lat, lng, category, fetched_at
 pins           — 보드×장소 상태. id, board_id, place_id, state(trace|pinned),
                  first_viewed_by, pinned_by?, pinned_at?, (board_id, place_id) unique
@@ -78,8 +79,9 @@ search_logs    — 검색 기록. id, board_id, user_id, query, created_at
 
 ### 정책·보안 노트
 
-- **구글 캐시 정책**: `place_id`는 무기한 저장 가능, 상세 필드는 30일 캐시 제한.
-  `fetched_at`이 30일 지난 장소는 표시 시점에 서버가 재조회해 갱신한다.
+- **캐시 정책 (네이버, 2026-07-30 개정)**: 지역검색에는 단건 재조회 API가 없으므로
+  장소는 검색 시 upsert되는 스냅샷이다. 별도 만료·재조회 없음. `GET /api/places/{id}`는
+  캐시 전용이며, 핀 생성도 검색을 거쳐 캐시된 장소만 가능하다(실사용 동선과 일치).
 - **익명 인증**: 유저 생성 시 서버가 토큰 발급(`token_hash`만 저장). REST는 Authorization
   헤더로, WS는 서브프로토콜로 토큰을 받아 본인 확인 — userId 사칭만 막는 최소 수준.
 - **계정 승격 경로**: 추후 `auth_identities(user_id, provider, provider_uid)` 테이블만
@@ -137,8 +139,8 @@ POST   /api/boards/{uuid}/pins        장소 상세 열람 → trace upsert
 PATCH  /api/pins/{id}                 trace ↔ pinned 전환
 PUT    /api/pins/{id}/favorite        즐겨찾기 추가
 DELETE /api/pins/{id}/favorite        즐겨찾기 해제
-GET    /api/boards/{uuid}/search?q=   Places 프록시 + search_logs 기록 + search_activity 발행
-GET    /api/places/{googlePlaceId}    장소 상세 (30일 캐시 정책 적용)
+GET    /api/boards/{uuid}/search?q=   네이버 지역검색 프록시 + search_logs 기록 + search_activity 발행
+GET    /api/places/{placeId}          장소 상세 (캐시 전용 — 검색을 거친 장소만 존재)
 ```
 
 없는 boardUuid 접근은 404로 처리한다(기존 코드는 아무 uuid나 지도가 떴다).
@@ -148,7 +150,7 @@ GET    /api/places/{googlePlaceId}    장소 상세 (30일 캐시 정책 적용)
 페이지는 2개: `/`(보드 생성 + 최근 방문 보드 목록·localStorage),
 `/[boardUuid]`(전면 지도 + 오버레이).
 
-지도는 `@vis.gl/react-google-maps`. 마커를 React 컴포넌트로 렌더링한다
+지도는 NCP Web Dynamic Map(네이버 지도 JS v3). React 통합 방식은 Plan 3에서 확정한다
 (기존 `renderToString` 핵 제거).
 
 상태 관리는 성격별로 분리:
@@ -163,7 +165,7 @@ BoardPage
 ├── useBoardSocket        # 연결·재연결(지수 백오프)·메시지 → 스토어 디스패치
 ├── ParticipantsBar       # 아바타 스택 (색상 = 유저 색)
 ├── SearchPanel           # 검색 입력 + 결과 리스트 + 최근 검색 활동 피드
-├── GoogleMap
+├── NaverMap
 │   ├── PresenceLayer     # 타인 뷰포트 사각형 + 커서 (유저 색)
 │   ├── PinLayer          # 흔적·핀·즐겨찾기 마커 + 필터
 │   └── PinDetailSheet    # 장소 상세 + [핀 꽂기] [⭐] 버튼
@@ -175,7 +177,7 @@ BoardPage
 - WS 끊김: ConnectionBadge에 "재연결 중" 표시, presence 레이어 흐리게. 재연결 성공 시
   `welcome` 스냅샷으로 presence 복원 + 핀 쿼리 재검증.
 - REST 실패: TanStack Query retry 1회 + 사용자 토스트.
-- 서버: panic recover 미들웨어, 요청 로깅, 구글 API 실패는 사용자 메시지로 변환.
+- 서버: panic recover 미들웨어, 요청 로깅, 네이버 API 실패는 사용자 메시지로 변환.
 
 ## 테스트 전략
 
@@ -194,5 +196,6 @@ BoardPage
 - **계정 연결**: `auth_identities` 테이블 추가 + 소셜 로그인. 기존 데이터 자동 귀속.
 - **일정·AI 추천**: 쌓인 핀 위에 `itineraries` 테이블을 얹는다. 국내 경로 계산은
   구글이 불가하므로 네이버/카카오/TMAP 경로 API 추가 검토.
-- **국내 검색 보강**: 장소 검색 레이어에 네이버 지역검색을 지역별로 병행하는 옵션.
+- **해외 확장**: 장소 검색·지도 레이어가 프로바이더 주입식이므로 필요 시 해외용
+  프로바이더(구글 등)를 병행하는 옵션. v1은 국내 전용.
 - **다중 서버 노드**: 허브 상태를 Redis pub/sub으로 공유. v1은 단일 노드 전제.
