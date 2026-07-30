@@ -60,3 +60,43 @@ func TestWelcomeEmptyParticipants(t *testing.T) {
 		t.Fatalf("Welcome = %s, want %s", got, want)
 	}
 }
+
+func TestSearchActivityWireFormat(t *testing.T) {
+	at := time.Date(2026, 7, 30, 0, 0, 0, 0, time.UTC)
+	got := marshal(t, protocol.SearchActivity{
+		Type: protocol.TypeSearchActivity, UserID: "u1", Query: "성수 카페", At: at,
+	})
+	want := `{"type":"search_activity","userId":"u1","query":"성수 카페","at":"2026-07-30T00:00:00Z"}`
+	if got != want {
+		t.Fatalf("SearchActivity = %s, want %s", got, want)
+	}
+}
+
+func TestPinUpsertedWireFormat(t *testing.T) {
+	at := time.Date(2026, 7, 30, 0, 0, 0, 0, time.UTC)
+	got := marshal(t, protocol.PinUpserted{
+		Type: protocol.TypePinUpserted,
+		Pin: protocol.Pin{
+			ID: 7, BoardID: "b1",
+			Place: protocol.Place{
+				GooglePlaceID: "gp1", Name: "카페", Address: "서울",
+				Location: protocol.LatLng{Lat: 37.5, Lng: 127}, Category: "cafe",
+			},
+			State: "trace", FirstViewedBy: "u1", FavoriteCount: 0, CreatedAt: at,
+		},
+	})
+	want := `{"type":"pin_upserted","pin":{"id":7,"boardId":"b1","place":{"googlePlaceId":"gp1","name":"카페","address":"서울","location":{"lat":37.5,"lng":127},"category":"cafe"},"state":"trace","firstViewedBy":"u1","favoriteCount":0,"createdAt":"2026-07-30T00:00:00Z"}}`
+	if got != want {
+		t.Fatalf("PinUpserted = %s, want %s", got, want)
+	}
+}
+
+func TestFavoriteChangedWireFormat(t *testing.T) {
+	got := marshal(t, protocol.FavoriteChanged{
+		Type: protocol.TypeFavoriteChanged, PinID: 7, UserID: "u1", Favorited: true, FavoriteCount: 2,
+	})
+	want := `{"type":"favorite_changed","pinId":7,"userId":"u1","favorited":true,"favoriteCount":2}`
+	if got != want {
+		t.Fatalf("FavoriteChanged = %s, want %s", got, want)
+	}
+}

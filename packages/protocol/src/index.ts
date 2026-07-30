@@ -3,6 +3,9 @@ export * from './generated';
 import type {
 	CursorIn,
 	CursorOut,
+	FavoriteChanged,
+	PinUpserted,
+	SearchActivity,
 	UserJoined,
 	UserLeft,
 	ViewportIn,
@@ -14,4 +17,12 @@ import type {
 export type ClientMessage = ViewportIn | CursorIn;
 
 /** 서버가 클라이언트로 보내는 모든 메시지 (Plan 2에서 확장) */
-export type ServerMessage = Welcome | UserJoined | UserLeft | ViewportOut | CursorOut;
+export type ServerMessage =
+	| Welcome
+	| UserJoined
+	| UserLeft
+	| ViewportOut
+	| CursorOut
+	| SearchActivity
+	| PinUpserted
+	| FavoriteChanged;

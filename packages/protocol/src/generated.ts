@@ -23,6 +23,38 @@ export interface Board {
   updatedAt: string;
   members: BoardMember[];
 }
+export interface Place {
+  googlePlaceId: string;
+  name: string;
+  address: string;
+  location: LatLng;
+  category: string;
+}
+/**
+ * Pin의 FavoritedByMe는 요청자 기준으로 REST 응답에만 채워진다(뷰어 상대적 필드).
+ * Hub 브로드캐스트(PinUpserted 등)에는 요청자 개념이 없으므로 생략(nil, omitempty)한다.
+ */
+export interface Pin {
+  id: number /* int64 */;
+  boardId: string;
+  place: Place;
+  state: 'trace' | 'pinned';
+  firstViewedBy: string;
+  pinnedBy?: string;
+  pinnedAt?: string;
+  favoriteCount: number /* int64 */;
+  favoritedByMe?: boolean;
+  createdAt: string;
+}
+export interface CreateBoardRequest {
+  title: string;
+}
+export interface UpsertPinRequest {
+  googlePlaceId: string;
+}
+export interface SetPinStateRequest {
+  state: 'trace' | 'pinned';
+}
 
 //////////
 // source: protocol.go
@@ -51,6 +83,18 @@ export const TypeUserJoined = "user_joined";
  * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
  */
 export const TypeUserLeft = "user_left";
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypeSearchActivity = "search_activity";
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypePinUpserted = "pin_upserted";
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypeFavoriteChanged = "favorite_changed";
 /**
  * Envelope는 수신 메시지의 타입 판별에만 쓴다.
  */
@@ -113,4 +157,30 @@ export interface Welcome {
   type: 'welcome';
   self: User;
   participants: PresenceEntry[];
+}
+/**
+ * SearchActivity는 다른 참여자의 장소 검색 활동을 실시간 브로드캐스트한다.
+ */
+export interface SearchActivity {
+  type: 'search_activity';
+  userId: string;
+  query: string;
+  at: string;
+}
+/**
+ * PinUpserted는 핀 생성·상태 변경을 브로드캐스트한다.
+ */
+export interface PinUpserted {
+  type: 'pin_upserted';
+  pin: Pin;
+}
+/**
+ * FavoriteChanged는 즐겨찾기 토글을 브로드캐스트한다.
+ */
+export interface FavoriteChanged {
+  type: 'favorite_changed';
+  pinId: number /* int64 */;
+  userId: string;
+  favorited: boolean;
+  favoriteCount: number /* int64 */;
 }

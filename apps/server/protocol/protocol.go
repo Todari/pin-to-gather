@@ -2,13 +2,18 @@
 // pnpm --filter server generate  →  packages/protocol/src/generated.ts
 package protocol
 
+import "time"
+
 // 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
 const (
-	TypeViewport   = "viewport"
-	TypeCursor     = "cursor"
-	TypeWelcome    = "welcome"
-	TypeUserJoined = "user_joined"
-	TypeUserLeft   = "user_left"
+	TypeViewport        = "viewport"
+	TypeCursor          = "cursor"
+	TypeWelcome         = "welcome"
+	TypeUserJoined      = "user_joined"
+	TypeUserLeft        = "user_left"
+	TypeSearchActivity  = "search_activity"
+	TypePinUpserted     = "pin_upserted"
+	TypeFavoriteChanged = "favorite_changed"
 )
 
 // Envelope는 수신 메시지의 타입 판별에만 쓴다.
@@ -87,4 +92,27 @@ type Welcome struct {
 	Type         string          `json:"type" tstype:"'welcome'"`
 	Self         User            `json:"self"`
 	Participants []PresenceEntry `json:"participants"`
+}
+
+// SearchActivity는 다른 참여자의 장소 검색 활동을 실시간 브로드캐스트한다.
+type SearchActivity struct {
+	Type   string    `json:"type" tstype:"'search_activity'"`
+	UserID string    `json:"userId"`
+	Query  string    `json:"query"`
+	At     time.Time `json:"at" tstype:"string"`
+}
+
+// PinUpserted는 핀 생성·상태 변경을 브로드캐스트한다.
+type PinUpserted struct {
+	Type string `json:"type" tstype:"'pin_upserted'"`
+	Pin  Pin    `json:"pin"`
+}
+
+// FavoriteChanged는 즐겨찾기 토글을 브로드캐스트한다.
+type FavoriteChanged struct {
+	Type          string `json:"type" tstype:"'favorite_changed'"`
+	PinID         int64  `json:"pinId"`
+	UserID        string `json:"userId"`
+	Favorited     bool   `json:"favorited"`
+	FavoriteCount int64  `json:"favoriteCount"`
 }
