@@ -76,6 +76,7 @@ func (s *Server) Router() http.Handler {
 			})
 			r.Post("/boards", s.handleCreateBoard)
 			r.Get("/boards/{boardID}", s.handleGetBoard)
+			r.Get("/boards/{boardID}/search", s.handleSearch)
 			r.Get("/places/{googlePlaceID}", s.handleGetPlace)
 		})
 	})
