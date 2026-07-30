@@ -2,14 +2,7 @@
   "extends": "@pin-to-gather/typescript-config/nextjs.json",
   "compilerOptions": {
     "paths": {
-      "@/*": ["./src/*"],
-      "@api/*": ["./api/*"],
-      "@app/*": ["./app/*"],
-      "@components/*": ["./components/*"],
-      "@constants/*": ["./constants/*"],
-      "@hooks/*": ["./hooks/*"],
-      "@type/*": ["./type/*"],
-      "@utils/*": ["./utils/*"]
+      "@/*": ["./*"]
     },
     "plugins": [
       {

@@ -23,7 +23,6 @@ export default function ClientProvider({
   return (
     <QueryClientProvider client={client}>
       <DesignProvider>{children}</DesignProvider>
-      {/* <ReactQueryDevtools initialIsOpen={false} /> */}
     </QueryClientProvider>
   );
 }

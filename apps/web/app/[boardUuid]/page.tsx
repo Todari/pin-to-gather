@@ -1,58 +1,45 @@
 'use client';
 
 import {useParams} from 'next/navigation';
-import {MapBoard} from '@components/MapBoard/MapBoard';
-import {useEffect, useRef, useState} from 'react';
-import {NaverMap} from '@type/map';
-import {useRequestGetLocalSearch} from '../../hooks/useRequestGetLocalSearch';
-import {coordToNaverLatLng, localMapXYToLatLng} from '@utils/map';
-import {Maker} from '@components/Maker/Maker';
-import ReactDOMServer from 'react-dom/server';
-import {Header} from '@components/Header/Header';
+import Link from 'next/link';
+import {Container, VStack, Text, Button} from '@pin-to-gather/ui';
+import {ApiError} from '@/lib/api';
+import {useBoard} from '@/hooks/useBoard';
 
 export default function BoardPage() {
   const boardUuid = useParams().boardUuid as string;
-  const userId = '3';
-  // const userId = crypto.randomUUID();
-  const [query] = useState<string>('');
-  const mapRef = useRef<NaverMap | null>(null);
+  const {data: board, error, isPending} = useBoard(boardUuid);
 
-  //TODO: header에서의 검색 결과와 동기화 하기
-  const {data} = useRequestGetLocalSearch(query);
+  if (isPending) {
+    return (
+      <Container center p="80px 16px">
+        <Text textColor="darkGray">불러오는 중...</Text>
+      </Container>
+    );
+  }
 
-  const markers = useRef<naver.maps.Marker[]>([]);
-
-  useEffect(() => {
-    // 이전 마커들 제거
-    markers.current.forEach(marker => marker.setMap(null));
-    markers.current = [];
-
-    // 새로운 마커 생성
-    data?.items.forEach(item => {
-      const marker = new window.naver.maps.Marker({
-        position: coordToNaverLatLng(localMapXYToLatLng(item.mapy, item.mapx)),
-        map: mapRef.current ?? undefined,
-        title: item.title.replace(/<b>/g, '').replace(/<\/b>/g, ''),
-        icon: {
-          content: ReactDOMServer.renderToString(<Maker item={item} />),
-          size: new naver.maps.Size(22, 35),
-          anchor: new naver.maps.Point(11, 35),
-        },
-      });
-      markers.current.push(marker);
-    });
-
-    // Cleanup markers on component unmount or before next effect run
-    return () => {
-      markers.current.forEach(marker => marker.setMap(null));
-      markers.current = [];
-    };
-  }, [data?.items]);
+  if (error) {
+    const notFound = error instanceof ApiError && error.status === 404;
+    return (
+      <Container center p="80px 16px">
+        <VStack gap={16} align="center">
+          <Text textSize="title">{notFound ? '보드를 찾을 수 없어요' : '보드를 불러오지 못했어요'}</Text>
+          <Text textColor="darkGray">{error.message}</Text>
+          <Link href="/">
+            <Button variants="secondary">홈으로 돌아가기</Button>
+          </Link>
+        </VStack>
+      </Container>
+    );
+  }
 
   return (
-    <>
-      <Header />
-      <MapBoard ref={mapRef} boardUuid={boardUuid} userId={userId} />
-    </>
+    <Container p="24px 16px">
+      <VStack gap={16}>
+        <Text textSize="title">{board.title}</Text>
+        {/* TODO: Task 2에서 네이버 지도가 이 자리를 채운다 */}
+        <div style={{width: '100%', height: '70vh', background: '#F1F0F5', borderRadius: 12}} />
+      </VStack>
+    </Container>
   );
 }
