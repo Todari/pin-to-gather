@@ -337,3 +337,33 @@ apps/web 재작성(@vis.gl/react-google-maps, zustand presence, TanStack Query),
 스로틀(뷰포트 250ms·커서 50ms), Playwright 멀티컨텍스트 스모크, GitHub Actions CI
 (tygo·sqlc drift 체크, turbo build outputs, packages/protocol 편입).
 클라이언트 가이드는 Plan 2a 문서 말미 참조.
+
+---
+
+## 실행 결과 및 Plan 3 인계 (2026-07-30 실행 완료)
+
+5개 태스크 전부 구현·리뷰 완료(Task 2·5는 opus 심층 리뷰). 최종 웨이브: CreateBoardRequest
+연결, 검색 발행 mustJSON 통일.
+
+### Plan 3 전 fast-follow 커밋 (서버, 착수 전 필수)
+
+1. **핀 뮤테이션 멤버십 검사**: PATCH /pins/{id}·favorite 라우트가 정수 ID 순회로 모르는
+   보드의 핀을 조작 가능 — 핀 로드 후 board_members 존재 검사 추가 (컨트롤러 판정:
+   스펙의 "UUID를 아는 사람만" 모델 복원, 라우트·와이어 무변경).
+2. **POST 핀 tx 분리**: 장소 확보(외부 HTTP 포함)를 tx 밖으로, UpsertTracePin만 짧은 tx로
+   (풀 고갈 벡터 제거 — opus 리뷰 판정).
+
+### Plan 3 클라이언트 가이드 (2a 가이드에 추가)
+
+- `pin_upserted`는 행위자 본인에게도 온다. 브로드캐스트엔 `favoritedByMe` 키가 없으므로
+  통째 치환하면 로컬 값이 undefined로 덮인다 — 기존 값 보존 병합할 것.
+- `favorite_changed`는 델타가 아니라 스냅샷(favoriteCount 절대값 + 행위자 최종 상태) —
+  멱등 반영.
+- 검색 결과는 이미 서버가 places 캐시에 저장하므로 핀 POST는 googlePlaceId만 보내면 됨.
+
+### Plan 3 백로그 (하드닝·정리)
+
+- q 길이 상한 + 검색 rate limit (Google 과금 방어), WS 메시지 타입별 rate limit
+- 키 미설정 시 캐시 히트도 503인 문제, 502/500 업스트림 오류 코드 통일
+- ListBoardPins ORDER BY에 p.id 타이브레이커, packages/protocol CI 편입(prettier 포함)
+- 운영 데이터 축적 후 인덱스 마이그레이션은 CONCURRENTLY
