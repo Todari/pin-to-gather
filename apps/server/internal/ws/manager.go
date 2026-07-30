@@ -54,6 +54,16 @@ func (m *Manager) Register(boardID string, c *Client) *Hub {
 	}
 }
 
+// Broadcast는 보드 허브가 있으면 msg를 전 클라이언트에 발행한다. 허브 없음(접속자 0)은 no-op.
+func (m *Manager) Broadcast(boardID string, msg []byte) {
+	m.mu.Lock()
+	h, ok := m.hubs[boardID]
+	m.mu.Unlock()
+	if ok {
+		h.BroadcastEvent(msg)
+	}
+}
+
 // Shutdown은 모든 허브를 닫는다 (클라이언트 send가 닫히며 writePump가 Close 프레임 송신).
 func (m *Manager) Shutdown() {
 	m.mu.Lock()

@@ -223,6 +223,49 @@ func TestRegisterAfterShutdownRejected(t *testing.T) {
 	}
 }
 
+func TestBroadcastEvent(t *testing.T) {
+	m := NewManager(time.Hour)
+	c1 := NewClient(nil, user("u1"))
+	m.Register("board-1", c1)
+	recv(t, c1) // welcome
+
+	m.Broadcast("board-1", []byte(`{"type":"pin_upserted","pin":{}}`))
+	typ, _ := recv(t, c1)
+	if typ != protocol.TypePinUpserted {
+		t.Fatalf("pin_upserted 기대, got %s", typ)
+	}
+
+	// 허브 없는 보드는 no-op (패닉·블록 없이 리턴)
+	m.Broadcast("no-such-board", []byte(`{"type":"pin_upserted"}`))
+	m.Shutdown()
+}
+
+func TestIdleRearmAfterKick(t *testing.T) {
+	idleCh := make(chan string, 1)
+	h := startHub(t, 100*time.Millisecond, func(id string) { idleCh <- id })
+	slow := join(t, h, user("u1")) // welcome이 버퍼에 남고 읽지 않음
+	fast := join(t, h, user("u2"))
+	recv(t, fast) // welcome
+
+	cur, _ := json.Marshal(protocol.CursorIn{
+		Type: protocol.TypeCursor, Pos: protocol.LatLng{Lat: 1, Lng: 2},
+	})
+	for i := 0; i < sendBufferSize+2; i++ {
+		h.Inbound(fast, cur) // slow 킥 유도
+	}
+	if typ, _ := recv(t, fast); typ != protocol.TypeUserLeft {
+		t.Fatal("slow 킥의 user_left 기대")
+	}
+	h.Unregister(fast) // 마지막 클라이언트 정상 퇴장
+
+	select {
+	case <-idleCh: // 킥 경로 포함 어느 경로로든 비면 유휴 타이머가 재무장돼야 한다
+	case <-time.After(2 * time.Second):
+		t.Fatal("유휴 종료가 재무장되지 않음")
+	}
+	_ = slow
+}
+
 func TestManagerIdleRaceRetry(t *testing.T) {
 	m := NewManager(30 * time.Millisecond)
 	c1 := NewClient(nil, user("u1"))

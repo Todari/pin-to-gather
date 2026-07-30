@@ -9,22 +9,24 @@ import (
 	"github.com/Todari/pin-to-gather/apps/server/protocol"
 )
 
-// Hub는 보드 하나의 room. run goroutine이 clients/presence/conns를 단독 소유한다.
-// 외부에서는 Register/Unregister/Inbound/Close로만 접근한다 — 뮤텍스 없음.
+// Hub는 보드 하나의 room. run goroutine이 clients/presence/conns/idleTimer를 단독 소유한다.
+// 외부에서는 Register/Unregister/Inbound/BroadcastEvent/Close로만 접근한다 — 뮤텍스 없음.
 type Hub struct {
 	BoardID string
 
 	register   chan *Client
 	unregister chan *Client
 	inbound    chan inboundMsg
+	events     chan []byte   // 서버발 알림(핀·검색 등) — inbound와 분리, 드롭하지 않음
 	closing    chan struct{} // Close() 신호 (외부 → run)
 	done       chan struct{} // run 종료 표시 (run → 외부)
 	closeOnce  sync.Once
 
 	// run goroutine 소유
-	clients  map[*Client]struct{}
-	presence map[string]*protocol.PresenceEntry // userID → 최신 상태
-	conns    map[string]int                     // userID → 연결 수 (멀티탭)
+	clients   map[*Client]struct{}
+	presence  map[string]*protocol.PresenceEntry // userID → 최신 상태
+	conns     map[string]int                     // userID → 연결 수 (멀티탭)
+	idleTimer *time.Timer                        // run goroutine 전용 — register/removeClient/idle 분기에서만 접근
 
 	idleTimeout time.Duration
 	onIdle      func(boardID string)
@@ -41,6 +43,7 @@ func newHub(boardID string, idleTimeout time.Duration, onIdle func(string)) *Hub
 		register:    make(chan *Client),
 		unregister:  make(chan *Client),
 		inbound:     make(chan inboundMsg, 256),
+		events:      make(chan []byte, 64),
 		closing:     make(chan struct{}),
 		done:        make(chan struct{}),
 		clients:     make(map[*Client]struct{}),
@@ -76,30 +79,38 @@ func (h *Hub) Inbound(c *Client, data []byte) {
 	}
 }
 
+// BroadcastEvent는 서버발 알림(핀·검색 등 내구성 이벤트)을 전 클라이언트에 발행한다.
+// inbound와 달리 드롭하지 않는다 — 허브가 소화할 때까지 블록(종료 시 탈출).
+func (h *Hub) BroadcastEvent(msg []byte) {
+	select {
+	case h.events <- msg:
+	case <-h.done:
+	}
+}
+
 func (h *Hub) Close() { h.closeOnce.Do(func() { close(h.closing) }) }
 
 func (h *Hub) run() {
 	defer close(h.done)
-	idle := time.NewTimer(h.idleTimeout)
-	defer idle.Stop()
+	h.idleTimer = time.NewTimer(h.idleTimeout)
+	defer h.idleTimer.Stop()
 	for {
 		select {
 		case c := <-h.register:
-			if !idle.Stop() {
+			if !h.idleTimer.Stop() {
 				select {
-				case <-idle.C:
+				case <-h.idleTimer.C:
 				default:
 				}
 			}
 			h.addClient(c)
 		case c := <-h.unregister:
 			h.removeClient(c)
-			if len(h.clients) == 0 {
-				idle.Reset(h.idleTimeout)
-			}
 		case m := <-h.inbound:
 			h.handleInbound(m)
-		case <-idle.C:
+		case msg := <-h.events:
+			h.broadcast(msg)
+		case <-h.idleTimer.C:
 			if len(h.clients) == 0 {
 				if h.onIdle != nil {
 					h.onIdle(h.BoardID)
@@ -144,6 +155,9 @@ func (h *Hub) removeClient(c *Client) {
 		h.broadcast(mustMarshal(protocol.UserLeft{
 			Type: protocol.TypeUserLeft, UserID: c.user.ID,
 		}))
+	}
+	if len(h.clients) == 0 {
+		h.idleTimer.Reset(h.idleTimeout)
 	}
 }
 
