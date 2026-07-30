@@ -5,23 +5,51 @@ import {useParams} from 'next/navigation';
 import Link from 'next/link';
 import {Box, Container, VStack, Text, Button} from '@pin-to-gather/ui';
 import {useStore} from 'zustand/react';
+import type {Pin, Place} from '@pin-to-gather/protocol';
 import {ApiError} from '@/lib/api';
 import {useBoard} from '@/hooks/useBoard';
 import {useNaverMaps} from '@/hooks/useNaverMaps';
 import {useBoardSocket} from '@/hooks/useBoardSocket';
+import {usePins} from '@/hooks/usePins';
 import {NaverMap} from '@/components/NaverMap';
 import {PresenceLayer} from '@/components/PresenceLayer';
 import {ParticipantsBar} from '@/components/ParticipantsBar';
 import {ConnectionBadge} from '@/components/ConnectionBadge';
+import {SearchPanel} from '@/components/SearchPanel';
+import {PinLayer} from '@/components/PinLayer';
+import {PinDetailSheet, type PinDetailSheetTarget} from '@/components/PinDetailSheet';
 
 export default function BoardPage() {
   const boardUuid = useParams().boardUuid as string;
   const {data: board, error, isPending} = useBoard(boardUuid);
   const naverMaps = useNaverMaps();
   const [map, setMap] = useState<naver.maps.Map | null>(null);
-  const {status: socketStatus, self, store: presenceStore, sendViewport, sendCursor} = useBoardSocket(boardUuid);
+  const [detailTarget, setDetailTarget] = useState<PinDetailSheetTarget | null>(null);
+  const pins = usePins(boardUuid);
+  const {
+    status: socketStatus,
+    isConnected,
+    self,
+    store: presenceStore,
+    sendViewport,
+    sendCursor,
+  } = useBoardSocket(boardUuid, {
+    onPinUpserted: pin => pins.upsertPin(pin),
+    onFavoriteChanged: event => pins.applyFavorite(event, self?.id ?? null),
+  });
   // Record 참조 자체만 구독한다 — Object.values는 렌더 시점에 계산해 불필요한 리렌더(예: 남의 커서 이동마다)를 피한다.
   const participantsById = useStore(presenceStore, state => state.participants);
+  const searchFeed = useStore(presenceStore, state => state.searchFeed);
+
+  const handleSelectPlace = (place: Place) => {
+    map?.panTo(new naver.maps.LatLng(place.location.lat, place.location.lng));
+    setDetailTarget({place});
+  };
+
+  const handleSelectPin = (pin: Pin) => {
+    map?.panTo(new naver.maps.LatLng(pin.place.location.lat, pin.place.location.lng));
+    setDetailTarget({place: pin.place, initialPin: pin});
+  };
 
   if (isPending) {
     return (
@@ -94,6 +122,24 @@ export default function BoardPage() {
       </Box>
       <NaverMap onReady={setMap} onBoundsChanged={sendViewport} onMouseMove={sendCursor} />
       <PresenceLayer map={map} store={presenceStore} />
+      <PinLayer map={map} boardUuid={boardUuid} onSelectPin={handleSelectPin} />
+      <SearchPanel
+        boardUuid={boardUuid}
+        map={map}
+        self={self}
+        participants={participantsById}
+        searchFeed={searchFeed}
+        onSelectPlace={handleSelectPlace}
+      />
+      {detailTarget ? (
+        <PinDetailSheet
+          key={detailTarget.place.placeId}
+          boardUuid={boardUuid}
+          target={detailTarget}
+          isConnected={isConnected}
+          onClose={() => setDetailTarget(null)}
+        />
+      ) : null}
     </div>
   );
 }
