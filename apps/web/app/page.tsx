@@ -1,18 +1,24 @@
 'use client';
 
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import Link from 'next/link';
 import {useMutation} from '@tanstack/react-query';
 import {Container, Input, VStack, HStack, Button, Text} from '@pin-to-gather/ui';
 import type {Board, CreateBoardRequest} from '@pin-to-gather/protocol';
 import {apiFetch} from '@/lib/api';
-import {addRecentBoard, getRecentBoards} from '@/lib/recentBoards';
+import {addRecentBoard, getRecentBoards, type RecentBoard} from '@/lib/recentBoards';
 
 export default function HomePage() {
   const router = useRouter();
   const [boardTitle, setBoardTitle] = useState('');
-  const [recentBoards] = useState(() => getRecentBoards());
+  // `/`는 정적 프리렌더라 서버 HTML은 항상 빈 목록이다. localStorage는 클라이언트에만
+  // 있으므로 초기 상태를 서버와 동일하게 []로 두고, 마운트 후 채워 하이드레이션 불일치를 피한다.
+  const [recentBoards, setRecentBoards] = useState<RecentBoard[]>([]);
+
+  useEffect(() => {
+    setRecentBoards(getRecentBoards());
+  }, []);
 
   const {
     mutate: createBoard,
