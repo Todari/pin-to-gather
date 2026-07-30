@@ -367,3 +367,6 @@ apps/web 재작성(@vis.gl/react-google-maps, zustand presence, TanStack Query),
 - 키 미설정 시 캐시 히트도 503인 문제, 502/500 업스트림 오류 코드 통일
 - ListBoardPins ORDER BY에 p.id 타이브레이커, packages/protocol CI 편입(prettier 포함)
 - 운영 데이터 축적 후 인덱스 마이그레이션은 CONCURRENTLY
+
+- (fast-follow에서 확정) 핀 뮤테이션은 board_members 멤버십 필요 — 클라이언트는 보드 진입 시
+  WS를 먼저 연결한 뒤 핀 조작 UI를 활성화할 것 (생성은 UUID capability로 가능하나 조작은 멤버 한정).
