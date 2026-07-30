@@ -138,9 +138,10 @@ func (s *Server) handleListPins(w http.ResponseWriter, r *http.Request) {
 	}{Items: items})
 }
 
-// handleUpsertPin: 장소 확보(캐시/Google 조회)와 UpsertTracePin을 하나의 트랜잭션으로 묶는다 —
-// 둘 다 커밋된 뒤에만 pin_upserted를 발행한다. 이미 pinned인 장소를 다시 방문해도(멱등 POST)
-// UpsertTracePin의 자기 대입 트릭 덕에 pinned가 유지된다.
+// handleUpsertPin: 장소 확보(캐시/Google 조회, 외부 HTTP 포함)는 tx 밖에서 끝내고, place.ID가
+// 확보된 뒤에만 UpsertTracePin을 짧은 tx로 커밋한다. 외부 호출을 tx 안에 두면 커넥션을 쥔 채
+// Google 응답을 기다리게 되어 풀 고갈 벡터가 되므로 분리한다. 이미 pinned인 장소를 다시
+// 방문해도(멱등 POST) UpsertTracePin의 자기 대입 트릭 덕에 pinned가 유지된다.
 func (s *Server) handleUpsertPin(w http.ResponseWriter, r *http.Request) {
 	boardID := chi.URLParam(r, "boardID")
 	if _, err := uuid.Parse(boardID); err != nil {
@@ -172,15 +173,7 @@ func (s *Server) handleUpsertPin(w http.ResponseWriter, r *http.Request) {
 
 	me := userFrom(r.Context())
 
-	tx, err := s.pool.Begin(r.Context())
-	if err != nil {
-		respond.Error(w, http.StatusInternalServerError, "핀 생성에 실패했습니다")
-		return
-	}
-	defer tx.Rollback(r.Context())
-	q := s.q.WithTx(tx)
-
-	place, err := s.ensurePlace(r.Context(), q, body.GooglePlaceID)
+	place, err := s.ensurePlace(r.Context(), s.q, body.GooglePlaceID)
 	if errors.Is(err, places.ErrNotFound) {
 		respond.Error(w, http.StatusNotFound, "장소를 찾을 수 없습니다")
 		return
@@ -190,6 +183,14 @@ func (s *Server) handleUpsertPin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	tx, err := s.pool.Begin(r.Context())
+	if err != nil {
+		respond.Error(w, http.StatusInternalServerError, "핀 생성에 실패했습니다")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	q := s.q.WithTx(tx)
+
 	pin, err := q.UpsertTracePin(r.Context(), db.UpsertTracePinParams{
 		BoardID: boardID, PlaceID: place.ID, FirstViewedBy: me.ID,
 	})
@@ -198,13 +199,15 @@ func (s *Server) handleUpsertPin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	out, err := s.buildPin(r.Context(), q, pin, &me.ID)
-	if err != nil {
+	if err := tx.Commit(r.Context()); err != nil {
 		respond.Error(w, http.StatusInternalServerError, "핀 생성에 실패했습니다")
 		return
 	}
 
-	if err := tx.Commit(r.Context()); err != nil {
+	// 커밋 후 비-tx 커넥션(s.q)으로 조립한다 — 방금 이 요청이 커밋한 데이터라 자기-읽기
+	// 정합성은 유지된다.
+	out, err := s.buildPin(r.Context(), s.q, pin, &me.ID)
+	if err != nil {
 		respond.Error(w, http.StatusInternalServerError, "핀 생성에 실패했습니다")
 		return
 	}
