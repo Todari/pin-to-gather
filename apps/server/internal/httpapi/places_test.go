@@ -46,7 +46,9 @@ type placePayload struct {
 		Lat float64 `json:"lat"`
 		Lng float64 `json:"lng"`
 	} `json:"location"`
-	Category string `json:"category"`
+	Category    string `json:"category"`
+	Description string `json:"description"`
+	NaverURL    string `json:"naverUrl"`
 }
 
 // seedPlace는 fs에 장소를 등록하고 boardID에서 검색 API를 호출해 DB 캐시를 채운 뒤, 검색
@@ -83,11 +85,13 @@ func TestGetPlaceViaCacheAfterSearch(t *testing.T) {
 	boardID := createBoard(t, ts, me.Token, "장소 캐시 테스트")
 
 	seeded := seedPlace(t, ts, me.Token, boardID, fs, places.Place{
-		Name:     "테스트 카페",
-		Address:  "서울 강남구 테헤란로 1",
-		Lat:      37.5,
-		Lng:      127.0,
-		Category: "cafe",
+		Name:        "테스트 카페",
+		Address:     "서울 강남구 테헤란로 1",
+		Lat:         37.5,
+		Lng:         127.0,
+		Category:    "cafe",
+		Description: "직접 로스팅하는 여행자 카페",
+		NaverURL:    "https://map.naver.com/p/entry/place/123",
 	})
 	if fs.CallCount() != 1 {
 		t.Fatalf("검색 호출 횟수 = %d, want 1", fs.CallCount())
@@ -108,6 +112,9 @@ func TestGetPlaceViaCacheAfterSearch(t *testing.T) {
 	}
 	if p.Location.Lat != 37.5 || p.Location.Lng != 127.0 {
 		t.Fatalf("좌표 불일치: %+v", p.Location)
+	}
+	if p.Description != "직접 로스팅하는 여행자 카페" || p.NaverURL != "https://map.naver.com/p/entry/place/123" {
+		t.Fatalf("상세 정보 불일치: %+v", p)
 	}
 	if fs.CallCount() != 1 {
 		t.Fatalf("캐시 조회 후 호출 횟수 = %d, want 1(검색에서만 증가)", fs.CallCount())

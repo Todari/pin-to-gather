@@ -15,11 +15,13 @@ import (
 
 func toPlace(p db.Place) protocol.Place {
 	return protocol.Place{
-		PlaceID:  p.ExternalPlaceID,
-		Name:     p.Name,
-		Address:  p.Address,
-		Location: protocol.LatLng{Lat: p.Lat, Lng: p.Lng},
-		Category: p.Category,
+		PlaceID:     p.ExternalPlaceID,
+		Name:        p.Name,
+		Address:     p.Address,
+		Location:    protocol.LatLng{Lat: p.Lat, Lng: p.Lng},
+		Category:    p.Category,
+		Description: p.Description,
+		NaverURL:    p.NaverUrl,
 	}
 }
 

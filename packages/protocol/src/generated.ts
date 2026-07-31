@@ -29,6 +29,14 @@ export interface Place {
   address: string;
   location: LatLng;
   category: string;
+  description?: string;
+  naverUrl?: string;
+}
+export interface PinEvaluation {
+  user: User;
+  reaction: 'want' | 'okay' | 'pass';
+  note: string;
+  updatedAt: string;
 }
 /**
  * Pin의 FavoritedByMe는 요청자 기준으로 REST 응답에만 채워진다(뷰어 상대적 필드).
@@ -39,8 +47,15 @@ export interface Pin {
   boardId: string;
   place: Place;
   state: 'trace' | 'pinned';
+  bucket: 'inbox' | 'candidate' | 'selected' | 'later' | 'excluded';
+  planningCategory: 'food' | 'cafe' | 'drink' | 'activity' | 'stay' | 'other';
+  planningUpdatedBy?: string;
+  planningUpdatedAt?: string;
+  visitOrder: number /* int32 */;
+  evaluations: PinEvaluation[];
   firstViewedBy: string;
   pinnedBy?: string;
+  savedBy?: User;
   pinnedAt?: string;
   favoriteCount: number /* int64 */;
   favoritedByMe?: boolean;
@@ -54,6 +69,15 @@ export interface UpsertPinRequest {
 }
 export interface SetPinStateRequest {
   state: 'trace' | 'pinned';
+}
+export interface SetPinPlanningRequest {
+  bucket?: 'inbox' | 'candidate' | 'selected' | 'later' | 'excluded';
+  category?: 'food' | 'cafe' | 'drink' | 'activity' | 'stay' | 'other';
+  visitOrder?: number /* int32 */;
+}
+export interface UpsertPinEvaluationRequest {
+  reaction: 'want' | 'okay' | 'pass';
+  note: string;
 }
 
 //////////

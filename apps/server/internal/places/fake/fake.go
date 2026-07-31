@@ -98,6 +98,8 @@ type naverItem struct {
 	Mapx        string `json:"mapx"`
 	Mapy        string `json:"mapy"`
 	Category    string `json:"category"`
+	Description string `json:"description"`
+	Link        string `json:"link"`
 }
 
 // toNaverItem은 Place를 네이버 응답 형태로 역변환한다. title은 실제 API의 검색어
@@ -111,6 +113,8 @@ func toNaverItem(p places.Place) naverItem {
 		Mapx:        fmt.Sprintf("%.0f", p.Lng*1e7),
 		Mapy:        fmt.Sprintf("%.0f", p.Lat*1e7),
 		Category:    p.Category,
+		Description: p.Description,
+		Link:        p.NaverURL,
 	}
 }
 

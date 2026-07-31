@@ -27,10 +27,10 @@ interface InputStyleProps {
 const borderStyle = ({theme, hasError, hasFocus}: InputStyleProps) =>
   css({
     boxShadow: hasError
-      ? `0 0 0 1px ${theme.colors.error} inset`
+      ? `4px 4px 0 ${theme.colors.black}, 0 0 0 3px ${theme.colors.errorContainer}`
       : hasFocus
-        ? `0 0 0 1px ${theme.colors.primary} inset`
-        : '',
+        ? `4px 4px 0 ${theme.colors.black}, 0 0 0 3px ${theme.colors.secondary}`
+        : `4px 4px 0 ${theme.colors.black}`,
   });
 
 export const labelTextStyle = ({theme, hasError, hasFocus, hasValue = false}: InputStyleProps) =>
@@ -61,21 +61,21 @@ export const inputBoxStyle = ({hasFocus, theme, hasError, inputSize = 'md'}: Inp
   const sizeStyle = {
     sm: css({
       padding: '0.5rem 0.75rem',
-      borderRadius: '0.375rem',
+      borderRadius: '0.625rem',
       fontSize: '0.75rem',
-      fontWeight: '600',
+      fontWeight: '700',
     }),
     md: css({
       padding: '0.75rem 1rem',
-      borderRadius: '0.5rem',
+      borderRadius: '0.75rem',
       fontSize: '1rem',
       fontWeight: '700',
     }),
     lg: css({
       padding: '1rem 1.25rem',
-      borderRadius: '0.625rem',
+      borderRadius: '0.875rem',
       fontSize: '1.25rem',
-      fontWeight: '700',
+      fontWeight: '800',
     }),
   };
 
@@ -85,6 +85,7 @@ export const inputBoxStyle = ({hasFocus, theme, hasError, inputSize = 'md'}: Inp
       justifyContent: 'space-between',
       gap: '1rem',
       background: theme.colors.grayContainer,
+      border: `2px solid ${theme.colors.black}`,
     },
     sizeStyle[inputSize],
     borderStyle({hasFocus, theme, hasError}),

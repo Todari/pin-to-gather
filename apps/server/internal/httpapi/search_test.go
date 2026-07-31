@@ -23,11 +23,13 @@ func TestSearchPlaces(t *testing.T) {
 	boardID := createBoard(t, ts, me.Token, "검색 테스트")
 
 	fs.Add(places.Place{
-		Name:     "카페 온도",
-		Address:  "서울 강남구 1",
-		Lat:      37.1,
-		Lng:      127.1,
-		Category: "cafe",
+		Name:        "카페 온도",
+		Address:     "서울 강남구 1",
+		Lat:         37.1,
+		Lng:         127.1,
+		Category:    "cafe",
+		Description: "여행 중 쉬어가기 좋은 카페",
+		NaverURL:    "https://map.naver.com/p/entry/place/456",
 	})
 	fs.Add(places.Place{
 		Name:     "카페 온도 2호점",
@@ -58,6 +60,10 @@ func TestSearchPlaces(t *testing.T) {
 	if len(body.Items) != 2 {
 		t.Fatalf("items 개수 = %d, want 2: %+v", len(body.Items), body.Items)
 	}
+	if body.Items[0].Description != "여행 중 쉬어가기 좋은 카페" ||
+		body.Items[0].NaverURL != "https://map.naver.com/p/entry/place/456" {
+		t.Fatalf("상세 정보 응답 불일치: %+v", body.Items[0])
+	}
 
 	var placeCount int
 	if err := pool.QueryRow(context.Background(),
@@ -67,6 +73,16 @@ func TestSearchPlaces(t *testing.T) {
 	}
 	if placeCount != 2 {
 		t.Fatalf("캐시된 장소 수 = %d, want 2", placeCount)
+	}
+	var description, naverURL string
+	if err := pool.QueryRow(context.Background(),
+		`SELECT description, naver_url FROM places WHERE name = $1`,
+		"카페 온도").Scan(&description, &naverURL); err != nil {
+		t.Fatal(err)
+	}
+	if description != "여행 중 쉬어가기 좋은 카페" ||
+		naverURL != "https://map.naver.com/p/entry/place/456" {
+		t.Fatalf("캐시된 상세 정보 불일치: description=%q naver_url=%q", description, naverURL)
 	}
 
 	var logCount int

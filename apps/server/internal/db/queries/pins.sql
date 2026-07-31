@@ -19,6 +19,82 @@ SET state = sqlc.arg(state)::pin_state,
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
+-- name: SetPinPlanning :one
+UPDATE pins
+SET bucket = CASE
+        WHEN sqlc.arg(set_bucket)::boolean THEN sqlc.arg(bucket)
+        ELSE bucket
+    END,
+    planning_category = CASE
+        WHEN sqlc.arg(set_planning_category)::boolean THEN sqlc.arg(planning_category)
+        ELSE planning_category
+    END,
+    visit_order = CASE
+        WHEN sqlc.arg(set_visit_order)::boolean THEN sqlc.arg(visit_order)::integer
+        ELSE visit_order
+    END,
+    planning_updated_by = sqlc.arg(planning_updated_by)::uuid,
+    planning_updated_at = now()
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: GetNextVisitOrder :one
+SELECT COALESCE(MAX(visit_order), 0)::integer + 1
+FROM pins
+WHERE board_id = $1 AND state = 'pinned' AND bucket = 'selected';
+
+-- name: UpsertPinEvaluation :one
+INSERT INTO pin_evaluations (pin_id, user_id, reaction, note)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (pin_id, user_id) DO UPDATE
+SET reaction = EXCLUDED.reaction,
+    note = EXCLUDED.note,
+    updated_at = now()
+RETURNING *;
+
+-- name: DeletePinEvaluation :exec
+DELETE FROM pin_evaluations WHERE pin_id = $1 AND user_id = $2;
+
+-- name: ListPinEvaluations :many
+SELECT
+    e.pin_id,
+    e.user_id,
+    u.nickname,
+    u.color,
+    e.reaction,
+    e.note,
+    e.updated_at
+FROM pin_evaluations e
+JOIN users u ON u.id = e.user_id
+WHERE e.pin_id = $1
+ORDER BY e.updated_at, e.user_id;
+
+-- name: ListBoardPinEvaluations :many
+SELECT
+    e.pin_id,
+    e.user_id,
+    u.nickname,
+    u.color,
+    e.reaction,
+    e.note,
+    e.updated_at
+FROM pin_evaluations e
+JOIN users u ON u.id = e.user_id
+JOIN pins p ON p.id = e.pin_id
+WHERE p.board_id = $1
+ORDER BY e.pin_id, e.updated_at, e.user_id;
+
+-- name: ListBoardPinSavers :many
+SELECT
+    p.id AS pin_id,
+    u.id AS user_id,
+    u.nickname,
+    u.color
+FROM pins p
+JOIN users u ON u.id = p.pinned_by
+WHERE p.board_id = $1 AND p.state = 'pinned'
+ORDER BY p.id;
+
 -- name: AddFavorite :exec
 INSERT INTO favorites (pin_id, user_id)
 VALUES ($1, $2)
@@ -41,6 +117,11 @@ SELECT
     p.first_viewed_by,
     p.pinned_by,
     p.pinned_at,
+    p.bucket,
+    p.planning_category,
+    p.planning_updated_by,
+    p.planning_updated_at,
+    p.visit_order,
     p.created_at,
     pl.external_place_id,
     pl.name,
@@ -48,6 +129,8 @@ SELECT
     pl.lat,
     pl.lng,
     pl.category,
+    pl.description,
+    pl.naver_url,
     (SELECT count(*) FROM favorites f WHERE f.pin_id = p.id) AS favorite_count,
     EXISTS(SELECT 1 FROM favorites f WHERE f.pin_id = p.id AND f.user_id = $2) AS favorited_by_me
 FROM pins p

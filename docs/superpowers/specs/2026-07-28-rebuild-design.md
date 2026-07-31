@@ -28,6 +28,18 @@
 v1에서 명시적으로 뺀 것: 소셜 로그인, 흔적 삭제·만료, 핀 열람자 전원 기록(pin_views),
 일정(itinerary)·AI 추천, 다중 서버 노드. 모두 확장 경로만 열어둔다(마지막 절 참조).
 
+### 2026-07-31 장소 결정 보드 확장
+
+제품의 결정을 “가장 인기 있는 장소 하나를 선택”하는 투표로 제한하지 않는다. 사용자는 여러
+장소를 보드에 담고 각각을 `수집함(inbox)`, `유력 후보(candidate)`, `갈 곳(selected)`,
+`다음 기회(later)`, `제외(excluded)`로 그룹화한다. 식사·카페·술·놀거리·숙소·기타 방문
+카테고리는 그룹과 독립적으로 지정한다.
+
+참여자는 각 장소에 `가고 싶어요(want)`, `괜찮아요(okay)`, `이번엔 어려워요(pass)` 중 하나와
+200자 이내 메모를 남긴다. 그룹·카테고리·평가 변경은 기존 영속 상태 원칙대로 REST에서
+처리하고, 커밋된 전체 핀 스냅샷을 `pin_upserted`로 브로드캐스트한다. `trace/pinned`는 각각
+자동 탐색 흔적과 보드에 담긴 장소라는 기존 생명주기로 유지한다.
+
 ## 아키텍처
 
 ```
@@ -45,10 +57,12 @@ pin-to-gather/  (Turborepo + pnpm 모노레포)
 - **프로토콜 단일 소스**: `apps/server/protocol/*.go`의 구조체가 정본이고,
   [tygo](https://github.com/gzuidhof/tygo)로 `packages/protocol` TS 타입을 생성한다.
   양쪽 수동 정의(기존 좌표 스왑 버그의 근본 원인)를 구조적으로 제거한다.
-- **네이버 키 분리**: NCP 지도 키(ncpKeyId)는 프론트(도메인 제한), 지역검색
+- **네이버 키 분리**: 기존 AI NAVER API 지도 Client ID(ncpClientId)는 프론트(도메인 제한), 지역검색
   Client ID/Secret(developers.naver.com)은 서버 전용. 검색 호출은 반드시 서버 프록시를
   거친다(쿼터 보호 + 검색 활동 기록 지점).
-- **배포**: web은 Vercel, server+Postgres는 Fly.io 또는 Railway(Dockerfile 기반, 추후 확정).
+- **배포**: web은 Vercel(`pintogather.todari.dev`), server+Postgres는
+  `todari-consolidated` EC2의 Docker Compose로 운영한다. EC2의 Nginx가
+  `api.pintogather.todari.dev` TLS 종료와 API·WebSocket 프록시를 담당한다.
   WebSocket은 서버에 직결(`wss://`), Vercel을 거치지 않는다.
 - **백엔드 프레임워크**: Gin 대신 chi. 표준 `net/http`에 가까워 언어·표준 라이브러리
   학습에 유리하다. DB는 ORM 없이 sqlc(타입 안전 쿼리 생성) + goose(마이그레이션).
@@ -62,7 +76,9 @@ board_members  — 참여 이력. (board_id, user_id) PK, joined_at, last_seen_a
 places         — 외부 장소 캐시. id, external_place_id(unique, title+roadAddress 해시), name, address,
                  lat, lng, category, fetched_at
 pins           — 보드×장소 상태. id, board_id, place_id, state(trace|pinned),
-                 first_viewed_by, pinned_by?, pinned_at?, (board_id, place_id) unique
+                 bucket, planning_category, first_viewed_by, pinned_by?, pinned_at?,
+                 (board_id, place_id) unique
+pin_evaluations — 장소별 참여자 평가. (pin_id, user_id) PK, reaction, note, updated_at
 favorites      — 유저별 스타. (pin_id, user_id) PK, created_at
 search_logs    — 검색 기록. id, board_id, user_id, query, created_at
 ```
@@ -137,6 +153,9 @@ GET    /api/boards/{uuid}             보드 + 참여자
 GET    /api/boards/{uuid}/pins        핀 목록 (즐겨찾기 수·내 즐겨찾기 여부 포함)
 POST   /api/boards/{uuid}/pins        장소 상세 열람 → trace upsert
 PATCH  /api/pins/{id}                 trace ↔ pinned 전환
+PATCH  /api/pins/{id}/planning        후보 그룹·방문 카테고리 변경
+PUT    /api/pins/{id}/evaluation      내 평가·메모 생성/갱신
+DELETE /api/pins/{id}/evaluation      내 평가·메모 삭제
 PUT    /api/pins/{id}/favorite        즐겨찾기 추가
 DELETE /api/pins/{id}/favorite        즐겨찾기 해제
 GET    /api/boards/{uuid}/search?q=   네이버 지역검색 프록시 + search_logs 기록 + search_activity 발행

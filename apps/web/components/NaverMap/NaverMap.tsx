@@ -50,10 +50,20 @@ export function NaverMap({onReady, onBoundsChanged, onMouseMove}: NaverMapProps)
     });
 
     return () => {
-      map.removeListener([boundsListener, mouseMoveListener]);
-      map.destroy();
+      // NCP 인증 실패 시 SDK가 내부 이벤트 모듈을 먼저 비울 수 있다. 이때 정리 단계의
+      // 예외가 라우트 전체를 깨뜨리지 않도록 각 정리를 독립적으로 방어한다.
+      try {
+        map.removeListener([boundsListener, mouseMoveListener]);
+      } catch {
+        // SDK가 이미 해제된 상태다.
+      }
+      try {
+        map.destroy();
+      } catch {
+        // 인증 실패 처리 과정에서 이미 파기된 지도다.
+      }
     };
   }, []);
 
-  return <div ref={containerRef} style={{width: '100%', height: '100%'}} />;
+  return <div ref={containerRef} data-testid="naver-map" style={{width: '100%', height: '100%'}} />;
 }

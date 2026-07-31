@@ -2,7 +2,7 @@
 
 import {useEffect, useState} from 'react';
 import {config} from '@/lib/config';
-import {loadNaverMapsScript} from '@/lib/naverMapsLoader';
+import {loadNaverMapsScript, subscribeNaverMapsAuthFailure} from '@/lib/naverMapsLoader';
 
 export type NaverMapsLoadStatus = 'missing-key' | 'loading' | 'ready' | 'error';
 
@@ -11,21 +11,28 @@ export interface UseNaverMapsResult {
   errorMessage?: string;
 }
 
-/** 네이버 지도 스크립트를 로드하고 상태를 반환한다. ncpKeyId 미설정 시 주입을 시도하지 않는다. */
+/** 네이버 지도 스크립트를 로드하고 상태를 반환한다. Client ID 미설정 시 주입을 시도하지 않는다. */
 export function useNaverMaps(): UseNaverMapsResult {
-  const [status, setStatus] = useState<NaverMapsLoadStatus>(config.ncpKeyId ? 'loading' : 'missing-key');
+  const [status, setStatus] = useState<NaverMapsLoadStatus>(config.ncpClientId ? 'loading' : 'missing-key');
   const [errorMessage, setErrorMessage] = useState<string>();
 
   useEffect(() => {
-    if (!config.ncpKeyId) {
+    if (!config.ncpClientId) {
       setStatus('missing-key');
       return;
     }
 
     let cancelled = false;
     setStatus('loading');
+    setErrorMessage(undefined);
 
-    loadNaverMapsScript(config.ncpKeyId)
+    const unsubscribeAuthFailure = subscribeNaverMapsAuthFailure(error => {
+      if (cancelled) return;
+      setStatus('error');
+      setErrorMessage(error.message);
+    });
+
+    loadNaverMapsScript(config.ncpClientId)
       .then(() => {
         if (!cancelled) setStatus('ready');
       })
@@ -37,6 +44,7 @@ export function useNaverMaps(): UseNaverMapsResult {
 
     return () => {
       cancelled = true;
+      unsubscribeAuthFailure();
     };
   }, []);
 

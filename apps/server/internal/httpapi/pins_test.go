@@ -14,16 +14,21 @@ import (
 )
 
 type pinPayload struct {
-	ID            int64        `json:"id"`
-	BoardID       string       `json:"boardId"`
-	Place         placePayload `json:"place"`
-	State         string       `json:"state"`
-	FirstViewedBy string       `json:"firstViewedBy"`
-	PinnedBy      *string      `json:"pinnedBy"`
-	PinnedAt      *time.Time   `json:"pinnedAt"`
-	FavoriteCount int64        `json:"favoriteCount"`
-	FavoritedByMe *bool        `json:"favoritedByMe"`
-	CreatedAt     time.Time    `json:"createdAt"`
+	ID               int64                    `json:"id"`
+	BoardID          string                   `json:"boardId"`
+	Place            placePayload             `json:"place"`
+	State            string                   `json:"state"`
+	Bucket           string                   `json:"bucket"`
+	PlanningCategory string                   `json:"planningCategory"`
+	VisitOrder       int32                    `json:"visitOrder"`
+	Evaluations      []protocol.PinEvaluation `json:"evaluations"`
+	FirstViewedBy    string                   `json:"firstViewedBy"`
+	PinnedBy         *string                  `json:"pinnedBy"`
+	SavedBy          *protocol.User           `json:"savedBy"`
+	PinnedAt         *time.Time               `json:"pinnedAt"`
+	FavoriteCount    int64                    `json:"favoriteCount"`
+	FavoritedByMe    *bool                    `json:"favoritedByMe"`
+	CreatedAt        time.Time                `json:"createdAt"`
 }
 
 func patchJSON(t *testing.T, ts *httptest.Server, path, token, body string) *http.Response {
@@ -152,6 +157,14 @@ func TestPinLifecycle(t *testing.T) {
 	if pinned.State != "pinned" || pinned.PinnedBy == nil || *pinned.PinnedBy != me.User.ID || pinned.PinnedAt == nil {
 		t.Fatalf("pinned 전환 불일치: %+v", pinned)
 	}
+	if pinned.SavedBy == nil || pinned.SavedBy.ID != me.User.ID ||
+		pinned.SavedBy.Nickname != me.User.Nickname || pinned.SavedBy.Color != me.User.Color {
+		t.Fatalf("저장자 프로필 불일치: %+v", pinned.SavedBy)
+	}
+	if listed := listPins(t, ts, boardID, me.Token); len(listed) != 1 ||
+		listed[0].SavedBy == nil || listed[0].SavedBy.ID != me.User.ID {
+		t.Fatalf("목록 저장자 프로필 불일치: %+v", listed)
+	}
 
 	// trace 복귀 시 pinnedBy/pinnedAt null
 	res4 := patchJSON(t, ts, "/api/pins/"+pinIDStr, me.Token, `{"state":"trace"}`)
@@ -165,6 +178,9 @@ func TestPinLifecycle(t *testing.T) {
 	res4.Body.Close()
 	if traced.State != "trace" || traced.PinnedBy != nil || traced.PinnedAt != nil {
 		t.Fatalf("trace 복귀 불일치: %+v", traced)
+	}
+	if traced.SavedBy != nil {
+		t.Fatalf("trace 복귀 후 저장자 프로필 = %+v, want nil", traced.SavedBy)
 	}
 
 	// (g) pinned 상태에서 재-POST(trace upsert)해도 pinned 유지
@@ -233,6 +249,153 @@ func TestPinFavorite(t *testing.T) {
 
 	if items := listPins(t, ts, boardID, me.Token); len(items) != 1 || items[0].FavoriteCount != 0 {
 		t.Fatalf("즐겨찾기 제거 후 불일치: %+v", items[0])
+	}
+}
+
+func TestPinPlanningAndEvaluations(t *testing.T) {
+	ts, _, fs := newPlacesTestServer(t)
+	me := createUser(t, ts)
+	other := createUser(t, ts)
+	boardID := createBoard(t, ts, me.Token, "여러 장소 계획")
+
+	// 평가·분류는 보드 멤버만 가능하므로 두 번째 사용자도 한 번 입장시킨다.
+	otherConn := dialWS(t, ts, boardID, other.Token)
+	readWS(t, otherConn)
+	otherConn.Close()
+
+	place := seedPlace(t, ts, me.Token, boardID, fs, places.Place{
+		Name: "함께 갈 카페", Address: "서울 성동구", Lat: 37.5, Lng: 127.0, Category: "cafe",
+	})
+	res := postJSON(t, ts, "/api/boards/"+boardID+"/pins", me.Token, pinPlaceBody(place.PlaceID))
+	var pin pinPayload
+	if err := json.NewDecoder(res.Body).Decode(&pin); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	pinPath := "/api/pins/" + strconv.FormatInt(pin.ID, 10)
+
+	// 자동 흔적은 먼저 보드에 담아야 분류·평가할 수 있다.
+	tracePlanning := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"bucket":"candidate","category":"cafe"}`)
+	if tracePlanning.StatusCode != http.StatusConflict {
+		t.Fatalf("trace 분류 status = %d, want 409", tracePlanning.StatusCode)
+	}
+	tracePlanning.Body.Close()
+
+	pinnedRes := patchJSON(t, ts, pinPath, me.Token, `{"state":"pinned"}`)
+	pinnedRes.Body.Close()
+
+	planningRes := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"bucket":"selected","category":"cafe"}`)
+	if planningRes.StatusCode != http.StatusOK {
+		t.Fatalf("분류 변경 status = %d, want 200", planningRes.StatusCode)
+	}
+	var planned pinPayload
+	if err := json.NewDecoder(planningRes.Body).Decode(&planned); err != nil {
+		t.Fatal(err)
+	}
+	planningRes.Body.Close()
+	if planned.Bucket != "selected" || planned.PlanningCategory != "cafe" || planned.VisitOrder != 1 {
+		t.Fatalf("분류 변경 불일치: %+v", planned)
+	}
+
+	bucketOnly := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"bucket":"candidate"}`)
+	if bucketOnly.StatusCode != http.StatusOK {
+		t.Fatalf("그룹 부분 변경 status = %d, want 200", bucketOnly.StatusCode)
+	}
+	if err := json.NewDecoder(bucketOnly.Body).Decode(&planned); err != nil {
+		t.Fatal(err)
+	}
+	bucketOnly.Body.Close()
+	if planned.Bucket != "candidate" || planned.PlanningCategory != "cafe" || planned.VisitOrder != 0 {
+		t.Fatalf("그룹 부분 변경이 카테고리를 덮어씀: %+v", planned)
+	}
+
+	categoryOnly := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"category":"food"}`)
+	if categoryOnly.StatusCode != http.StatusOK {
+		t.Fatalf("카테고리 부분 변경 status = %d, want 200", categoryOnly.StatusCode)
+	}
+	if err := json.NewDecoder(categoryOnly.Body).Decode(&planned); err != nil {
+		t.Fatal(err)
+	}
+	categoryOnly.Body.Close()
+	if planned.Bucket != "candidate" || planned.PlanningCategory != "food" {
+		t.Fatalf("카테고리 부분 변경이 그룹을 덮어씀: %+v", planned)
+	}
+
+	planningRes = patchJSON(t, ts, pinPath+"/planning", me.Token, `{"bucket":"selected","category":"cafe"}`)
+	planningRes.Body.Close()
+	orderRes := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"visitOrder":2}`)
+	if orderRes.StatusCode != http.StatusOK {
+		t.Fatalf("방문 순서 변경 status = %d, want 200", orderRes.StatusCode)
+	}
+	if err := json.NewDecoder(orderRes.Body).Decode(&planned); err != nil {
+		t.Fatal(err)
+	}
+	orderRes.Body.Close()
+	if planned.VisitOrder != 2 {
+		t.Fatalf("방문 순서 = %d, want 2", planned.VisitOrder)
+	}
+
+	meEvaluation := putJSON(t, ts, pinPath+"/evaluation", me.Token, `{"reaction":"want","note":"꼭 가고 싶어요"}`)
+	if meEvaluation.StatusCode != http.StatusOK {
+		t.Fatalf("내 평가 status = %d, want 200", meEvaluation.StatusCode)
+	}
+	meEvaluation.Body.Close()
+
+	otherEvaluation := putJSON(t, ts, pinPath+"/evaluation", other.Token, `{"reaction":"okay","note":"동선이 맞으면 좋아요"}`)
+	if otherEvaluation.StatusCode != http.StatusOK {
+		t.Fatalf("다른 사용자 평가 status = %d, want 200", otherEvaluation.StatusCode)
+	}
+	otherEvaluation.Body.Close()
+
+	items := listPins(t, ts, boardID, me.Token)
+	if len(items) != 1 || items[0].Bucket != "selected" || items[0].PlanningCategory != "cafe" {
+		t.Fatalf("목록의 장소 계획 불일치: %+v", items)
+	}
+	if len(items[0].Evaluations) != 2 {
+		t.Fatalf("평가 수 = %d, want 2: %+v", len(items[0].Evaluations), items[0].Evaluations)
+	}
+	notes := map[string]string{}
+	for _, evaluation := range items[0].Evaluations {
+		notes[evaluation.User.ID] = evaluation.Note
+	}
+	if notes[me.User.ID] != "꼭 가고 싶어요" || notes[other.User.ID] != "동선이 맞으면 좋아요" {
+		t.Fatalf("평가 메모 불일치: %+v", notes)
+	}
+
+	deleteEvaluation := deleteReq(t, ts, pinPath+"/evaluation", me.Token)
+	if deleteEvaluation.StatusCode != http.StatusOK {
+		t.Fatalf("평가 삭제 status = %d, want 200", deleteEvaluation.StatusCode)
+	}
+	deleteEvaluation.Body.Close()
+	if got := listPins(t, ts, boardID, me.Token)[0].Evaluations; len(got) != 1 || got[0].User.ID != other.User.ID {
+		t.Fatalf("평가 삭제 후 불일치: %+v", got)
+	}
+
+	if invalid := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"bucket":"unknown","category":"cafe"}`); invalid.StatusCode != http.StatusBadRequest {
+		t.Fatalf("잘못된 그룹 status = %d, want 400", invalid.StatusCode)
+	} else {
+		invalid.Body.Close()
+	}
+	if invalid := patchJSON(t, ts, pinPath+"/planning", me.Token, `{}`); invalid.StatusCode != http.StatusBadRequest {
+		t.Fatalf("빈 분류 변경 status = %d, want 400", invalid.StatusCode)
+	} else {
+		invalid.Body.Close()
+	}
+	if invalid := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"visitOrder":0}`); invalid.StatusCode != http.StatusBadRequest {
+		t.Fatalf("잘못된 방문 순서 status = %d, want 400", invalid.StatusCode)
+	} else {
+		invalid.Body.Close()
+	}
+	if invalid := putJSON(t, ts, pinPath+"/evaluation", me.Token, `{"reaction":"maybe","note":""}`); invalid.StatusCode != http.StatusBadRequest {
+		t.Fatalf("잘못된 평가 status = %d, want 400", invalid.StatusCode)
+	} else {
+		invalid.Body.Close()
+	}
+	tooLongBody := `{"reaction":"want","note":"` + strings.Repeat("가", 201) + `"}`
+	if invalid := putJSON(t, ts, pinPath+"/evaluation", me.Token, tooLongBody); invalid.StatusCode != http.StatusBadRequest {
+		t.Fatalf("긴 평가 메모 status = %d, want 400", invalid.StatusCode)
+	} else {
+		invalid.Body.Close()
 	}
 }
 

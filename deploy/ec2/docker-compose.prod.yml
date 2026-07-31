@@ -1,0 +1,39 @@
+name: pin-to-gather
+
+services:
+  database:
+    image: postgres:16-alpine
+    container_name: pin-to-gather-postgres
+    restart: unless-stopped
+    env_file:
+      - .env.postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pin-to-gather-server:latest
+    container_name: pin-to-gather-server
+    restart: unless-stopped
+    env_file:
+      - .env.server
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:8081:8080'
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--spider', 'http://127.0.0.1:8080/healthz']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres_data:

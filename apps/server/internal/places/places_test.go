@@ -32,7 +32,7 @@ func rawServer(t *testing.T, body string) *httptest.Server {
 }
 
 func TestSearchTextParsesTagStripAndCoordScale(t *testing.T) {
-	body := `{"items":[{"title":"<b>카페</b>어쩌구","roadAddress":"서울 강남구 테헤란로 1","address":"서울 강남구 역삼동 1","mapx":"1270000000","mapy":"375000000","category":"음식점>카페"}]}`
+	body := `{"items":[{"title":"<b>카페</b>어쩌구","roadAddress":"서울 강남구 테헤란로 1","address":"서울 강남구 역삼동 1","mapx":"1270000000","mapy":"375000000","category":"음식점>카페","description":"직접 굽는 <b>빵</b> &amp; 커피","link":"https://map.naver.com/p/entry/place/123"}]}`
 	ts := rawServer(t, body)
 
 	c := places.New(ts.URL, "id", "secret")
@@ -56,9 +56,32 @@ func TestSearchTextParsesTagStripAndCoordScale(t *testing.T) {
 	if p.Category != "음식점>카페" {
 		t.Fatalf("category 불일치: %q", p.Category)
 	}
+	if p.Description != "직접 굽는 빵 & 커피" {
+		t.Fatalf("description 정규화 실패: %q", p.Description)
+	}
+	if p.NaverURL != "https://map.naver.com/p/entry/place/123" {
+		t.Fatalf("link 파싱 실패: %q", p.NaverURL)
+	}
 	want := externalID(t, "카페어쩌구", "서울 강남구 테헤란로 1")
 	if p.ExternalPlaceID != want {
 		t.Fatalf("ExternalPlaceID = %q, want %q", p.ExternalPlaceID, want)
+	}
+}
+
+func TestSearchTextRejectsUnsafeDetailURL(t *testing.T) {
+	body := `{"items":[{"title":"안전 카페","roadAddress":"서울시 강남구","mapx":"1270000000","mapy":"375000000","category":"카페","link":"javascript:alert(1)"}]}`
+	ts := rawServer(t, body)
+
+	c := places.New(ts.URL, "id", "secret")
+	got, err := c.SearchText(context.Background(), "안전 카페")
+	if err != nil {
+		t.Fatalf("SearchText 실패: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("결과 개수 = %d, want 1", len(got))
+	}
+	if got[0].NaverURL != "" {
+		t.Fatalf("안전하지 않은 URL이 남음: %q", got[0].NaverURL)
 	}
 }
 

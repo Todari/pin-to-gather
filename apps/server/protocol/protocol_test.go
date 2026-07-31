@@ -81,11 +81,14 @@ func TestPinUpsertedWireFormat(t *testing.T) {
 			Place: protocol.Place{
 				PlaceID: "gp1", Name: "카페", Address: "서울",
 				Location: protocol.LatLng{Lat: 37.5, Lng: 127}, Category: "cafe",
+				Description: "여행자 카페", NaverURL: "https://map.naver.com/p/entry/place/123",
 			},
-			State: "trace", FirstViewedBy: "u1", FavoriteCount: 0, CreatedAt: at,
+			State: "trace", Bucket: "inbox", PlanningCategory: "other",
+			Evaluations:   []protocol.PinEvaluation{},
+			FirstViewedBy: "u1", FavoriteCount: 0, CreatedAt: at,
 		},
 	})
-	want := `{"type":"pin_upserted","pin":{"id":7,"boardId":"b1","place":{"placeId":"gp1","name":"카페","address":"서울","location":{"lat":37.5,"lng":127},"category":"cafe"},"state":"trace","firstViewedBy":"u1","favoriteCount":0,"createdAt":"2026-07-30T00:00:00Z"}}`
+	want := `{"type":"pin_upserted","pin":{"id":7,"boardId":"b1","place":{"placeId":"gp1","name":"카페","address":"서울","location":{"lat":37.5,"lng":127},"category":"cafe","description":"여행자 카페","naverUrl":"https://map.naver.com/p/entry/place/123"},"state":"trace","bucket":"inbox","planningCategory":"other","visitOrder":0,"evaluations":[],"firstViewedBy":"u1","favoriteCount":0,"createdAt":"2026-07-30T00:00:00Z"}}`
 	if got != want {
 		t.Fatalf("PinUpserted = %s, want %s", got, want)
 	}

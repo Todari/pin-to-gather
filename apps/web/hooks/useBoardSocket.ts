@@ -28,6 +28,8 @@ const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30000;
 
 export interface UseBoardSocketOptions {
+  /** welcome 수신 훅. 두 번째 이후 welcome이면 재연결이므로 누락된 영속 상태를 재검증할 수 있다. */
+  onWelcome?: (reconnected: boolean) => void;
   /** pin_upserted 브로드캐스트 훅 — Task 4가 usePins 캐시 갱신에 소비한다. */
   onPinUpserted?: (pin: Pin) => void;
   /** favorite_changed 브로드캐스트 훅 — Task 4가 usePins 캐시 갱신에 소비한다. */
@@ -50,19 +52,19 @@ function sendMessage(ws: WebSocket | null, message: ClientMessage): void {
   ws.send(JSON.stringify(message));
 }
 
-function dispatchServerMessage(store: StoreApi<PresenceStore>, options: UseBoardSocketOptions, raw: string): void {
+function dispatchServerMessage(store: StoreApi<PresenceStore>, options: UseBoardSocketOptions, raw: string): boolean {
   let message: ServerMessage;
   try {
     message = JSON.parse(raw) as ServerMessage;
   } catch {
-    return;
+    return false;
   }
 
   const actions = store.getState();
   switch (message.type) {
     case TypeWelcome:
       actions.applyWelcome(message.self, message.participants);
-      break;
+      return true;
     case TypeUserJoined:
       actions.applyUserJoined(message.user);
       break;
@@ -87,6 +89,7 @@ function dispatchServerMessage(store: StoreApi<PresenceStore>, options: UseBoard
     default:
       break;
   }
+  return false;
 }
 
 /**
@@ -119,6 +122,7 @@ export function useBoardSocket(boardUuid: string, options: UseBoardSocketOptions
   useEffect(() => {
     let unmounted = false;
     let attempt = 0;
+    let hasWelcomed = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     function scheduleReconnect(): void {
@@ -147,7 +151,11 @@ export function useBoardSocket(boardUuid: string, options: UseBoardSocketOptions
         };
 
         ws.onmessage = event => {
-          dispatchServerMessage(store, optionsRef.current, event.data as string);
+          const receivedWelcome = dispatchServerMessage(store, optionsRef.current, event.data as string);
+          if (receivedWelcome) {
+            optionsRef.current.onWelcome?.(hasWelcomed);
+            hasWelcomed = true;
+          }
         };
 
         ws.onerror = () => {

@@ -27,26 +27,42 @@ type Board struct {
 }
 
 type Place struct {
-	PlaceID  string `json:"placeId"`
-	Name     string `json:"name"`
-	Address  string `json:"address"`
-	Location LatLng `json:"location"`
-	Category string `json:"category"`
+	PlaceID     string `json:"placeId"`
+	Name        string `json:"name"`
+	Address     string `json:"address"`
+	Location    LatLng `json:"location"`
+	Category    string `json:"category"`
+	Description string `json:"description,omitempty"`
+	NaverURL    string `json:"naverUrl,omitempty"`
+}
+
+type PinEvaluation struct {
+	User      User      `json:"user"`
+	Reaction  string    `json:"reaction" tstype:"'want' | 'okay' | 'pass'"`
+	Note      string    `json:"note"`
+	UpdatedAt time.Time `json:"updatedAt" tstype:"string"`
 }
 
 // Pin의 FavoritedByMe는 요청자 기준으로 REST 응답에만 채워진다(뷰어 상대적 필드).
 // Hub 브로드캐스트(PinUpserted 등)에는 요청자 개념이 없으므로 생략(nil, omitempty)한다.
 type Pin struct {
-	ID            int64      `json:"id"`
-	BoardID       string     `json:"boardId"`
-	Place         Place      `json:"place"`
-	State         string     `json:"state" tstype:"'trace' | 'pinned'"`
-	FirstViewedBy string     `json:"firstViewedBy"`
-	PinnedBy      *string    `json:"pinnedBy,omitempty"`
-	PinnedAt      *time.Time `json:"pinnedAt,omitempty" tstype:"string"`
-	FavoriteCount int64      `json:"favoriteCount"`
-	FavoritedByMe *bool      `json:"favoritedByMe,omitempty"`
-	CreatedAt     time.Time  `json:"createdAt" tstype:"string"`
+	ID                int64           `json:"id"`
+	BoardID           string          `json:"boardId"`
+	Place             Place           `json:"place"`
+	State             string          `json:"state" tstype:"'trace' | 'pinned'"`
+	Bucket            string          `json:"bucket" tstype:"'inbox' | 'candidate' | 'selected' | 'later' | 'excluded'"`
+	PlanningCategory  string          `json:"planningCategory" tstype:"'food' | 'cafe' | 'drink' | 'activity' | 'stay' | 'other'"`
+	PlanningUpdatedBy *string         `json:"planningUpdatedBy,omitempty"`
+	PlanningUpdatedAt *time.Time      `json:"planningUpdatedAt,omitempty" tstype:"string"`
+	VisitOrder        int32           `json:"visitOrder"`
+	Evaluations       []PinEvaluation `json:"evaluations"`
+	FirstViewedBy     string          `json:"firstViewedBy"`
+	PinnedBy          *string         `json:"pinnedBy,omitempty"`
+	SavedBy           *User           `json:"savedBy,omitempty"`
+	PinnedAt          *time.Time      `json:"pinnedAt,omitempty" tstype:"string"`
+	FavoriteCount     int64           `json:"favoriteCount"`
+	FavoritedByMe     *bool           `json:"favoritedByMe,omitempty"`
+	CreatedAt         time.Time       `json:"createdAt" tstype:"string"`
 }
 
 type CreateBoardRequest struct {
@@ -59,4 +75,15 @@ type UpsertPinRequest struct {
 
 type SetPinStateRequest struct {
 	State string `json:"state" tstype:"'trace' | 'pinned'"`
+}
+
+type SetPinPlanningRequest struct {
+	Bucket     *string `json:"bucket,omitempty" tstype:"'inbox' | 'candidate' | 'selected' | 'later' | 'excluded'"`
+	Category   *string `json:"category,omitempty" tstype:"'food' | 'cafe' | 'drink' | 'activity' | 'stay' | 'other'"`
+	VisitOrder *int32  `json:"visitOrder,omitempty"`
+}
+
+type UpsertPinEvaluationRequest struct {
+	Reaction string `json:"reaction" tstype:"'want' | 'okay' | 'pass'"`
+	Note     string `json:"note"`
 }

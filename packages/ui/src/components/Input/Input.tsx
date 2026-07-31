@@ -69,7 +69,7 @@ export const Input: React.FC<InputProps> = forwardRef<HTMLInputElement, InputPro
           ref={inputRef}
           value={value}
           onChange={onChange}
-          placeholder={hasFocus ? placeholder : labelText}
+          placeholder={hasFocus ? placeholder : (labelText ?? placeholder)}
           autoFocus={autoFocus}
           {...htmlProps}
         />

@@ -35,7 +35,7 @@ func New(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(pool.Close)
 
 	_, err = pool.Exec(ctx,
-		`TRUNCATE users, boards, board_members, places, pins, favorites, search_logs RESTART IDENTITY CASCADE`)
+		`TRUNCATE users, boards, board_members, places, pins, favorites, pin_evaluations, search_logs RESTART IDENTITY CASCADE`)
 	if err != nil {
 		t.Fatalf("TRUNCATE 실패: %v", err)
 	}

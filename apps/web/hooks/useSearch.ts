@@ -3,6 +3,7 @@
 import {useCallback, useState} from 'react';
 import type {Place} from '@pin-to-gather/protocol';
 import {apiFetch, ApiError} from '@/lib/api';
+import {showErrorToast} from '@/lib/toast';
 
 export type SearchStatus = 'idle' | 'loading' | 'error';
 
@@ -41,7 +42,9 @@ export function useSearch(boardUuid: string): UseSearchResult {
       } catch (err) {
         setResults([]);
         setStatus('error');
-        setErrorMessage(err instanceof ApiError ? err.message : '검색에 실패했습니다');
+        const message = err instanceof ApiError ? err.message : '검색에 실패했습니다';
+        setErrorMessage(message);
+        showErrorToast(err, message);
       }
     },
     [boardUuid],

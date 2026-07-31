@@ -73,14 +73,27 @@ type Favorite struct {
 }
 
 type Pin struct {
-	ID            int64
-	BoardID       string
-	PlaceID       int64
-	State         PinState
-	FirstViewedBy string
-	PinnedBy      *string
-	PinnedAt      *time.Time
-	CreatedAt     time.Time
+	ID                int64
+	BoardID           string
+	PlaceID           int64
+	State             PinState
+	FirstViewedBy     string
+	PinnedBy          *string
+	PinnedAt          *time.Time
+	CreatedAt         time.Time
+	Bucket            string
+	PlanningCategory  string
+	PlanningUpdatedBy *string
+	PlanningUpdatedAt *time.Time
+	VisitOrder        int32
+}
+
+type PinEvaluation struct {
+	PinID     int64
+	UserID    string
+	Reaction  string
+	Note      string
+	UpdatedAt time.Time
 }
 
 type Place struct {
@@ -92,6 +105,8 @@ type Place struct {
 	Lng             float64
 	Category        string
 	FetchedAt       time.Time
+	Description     string
+	NaverUrl        string
 }
 
 type SearchLog struct {

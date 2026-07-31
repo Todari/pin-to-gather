@@ -57,6 +57,8 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			Lat:             p.Lat,
 			Lng:             p.Lng,
 			Category:        p.Category,
+			Description:     p.Description,
+			NaverUrl:        p.NaverURL,
 		})
 		if err != nil {
 			respond.Error(w, http.StatusInternalServerError, "장소 저장에 실패했습니다")

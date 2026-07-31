@@ -14,12 +14,24 @@ func TestMigrateCreatesAllTables(t *testing.T) {
 	err := pool.QueryRow(context.Background(),
 		`SELECT count(*) FROM information_schema.tables
 		 WHERE table_schema = 'public' AND table_name IN
-		 ('users','boards','board_members','places','pins','favorites','search_logs')`,
+		 ('users','boards','board_members','places','pins','favorites','pin_evaluations','search_logs')`,
 	).Scan(&count)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count != 7 {
-		t.Fatalf("테이블 수 = %d, want 7", count)
+	if count != 8 {
+		t.Fatalf("테이블 수 = %d, want 8", count)
+	}
+
+	err = pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM information_schema.columns
+		 WHERE table_schema = 'public' AND table_name = 'places'
+		   AND column_name IN ('description', 'naver_url')`,
+	).Scan(&count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("places 상세 컬럼 수 = %d, want 2", count)
 	}
 }

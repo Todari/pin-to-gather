@@ -10,7 +10,7 @@ import (
 )
 
 const getPlaceByExternalID = `-- name: GetPlaceByExternalID :one
-SELECT id, external_place_id, name, address, lat, lng, category, fetched_at FROM places WHERE external_place_id = $1
+SELECT id, external_place_id, name, address, lat, lng, category, fetched_at, description, naver_url FROM places WHERE external_place_id = $1
 `
 
 func (q *Queries) GetPlaceByExternalID(ctx context.Context, externalPlaceID string) (Place, error) {
@@ -25,12 +25,14 @@ func (q *Queries) GetPlaceByExternalID(ctx context.Context, externalPlaceID stri
 		&i.Lng,
 		&i.Category,
 		&i.FetchedAt,
+		&i.Description,
+		&i.NaverUrl,
 	)
 	return i, err
 }
 
 const getPlaceByID = `-- name: GetPlaceByID :one
-SELECT id, external_place_id, name, address, lat, lng, category, fetched_at FROM places WHERE id = $1
+SELECT id, external_place_id, name, address, lat, lng, category, fetched_at, description, naver_url FROM places WHERE id = $1
 `
 
 func (q *Queries) GetPlaceByID(ctx context.Context, id int64) (Place, error) {
@@ -45,21 +47,25 @@ func (q *Queries) GetPlaceByID(ctx context.Context, id int64) (Place, error) {
 		&i.Lng,
 		&i.Category,
 		&i.FetchedAt,
+		&i.Description,
+		&i.NaverUrl,
 	)
 	return i, err
 }
 
 const upsertPlace = `-- name: UpsertPlace :one
-INSERT INTO places (external_place_id, name, address, lat, lng, category)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO places (external_place_id, name, address, lat, lng, category, description, naver_url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (external_place_id) DO UPDATE SET
     name = EXCLUDED.name,
     address = EXCLUDED.address,
     lat = EXCLUDED.lat,
     lng = EXCLUDED.lng,
     category = EXCLUDED.category,
+    description = COALESCE(NULLIF(EXCLUDED.description, ''), places.description),
+    naver_url = COALESCE(NULLIF(EXCLUDED.naver_url, ''), places.naver_url),
     fetched_at = now()
-RETURNING id, external_place_id, name, address, lat, lng, category, fetched_at
+RETURNING id, external_place_id, name, address, lat, lng, category, fetched_at, description, naver_url
 `
 
 type UpsertPlaceParams struct {
@@ -69,6 +75,8 @@ type UpsertPlaceParams struct {
 	Lat             float64
 	Lng             float64
 	Category        string
+	Description     string
+	NaverUrl        string
 }
 
 func (q *Queries) UpsertPlace(ctx context.Context, arg UpsertPlaceParams) (Place, error) {
@@ -79,6 +87,8 @@ func (q *Queries) UpsertPlace(ctx context.Context, arg UpsertPlaceParams) (Place
 		arg.Lat,
 		arg.Lng,
 		arg.Category,
+		arg.Description,
+		arg.NaverUrl,
 	)
 	var i Place
 	err := row.Scan(
@@ -90,6 +100,8 @@ func (q *Queries) UpsertPlace(ctx context.Context, arg UpsertPlaceParams) (Place
 		&i.Lng,
 		&i.Category,
 		&i.FetchedAt,
+		&i.Description,
+		&i.NaverUrl,
 	)
 	return i, err
 }

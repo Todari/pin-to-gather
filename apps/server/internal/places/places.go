@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -27,6 +28,8 @@ type Place struct {
 	Lat             float64
 	Lng             float64
 	Category        string
+	Description     string
+	NaverURL        string
 }
 
 type Client struct {
@@ -53,6 +56,8 @@ type naverItem struct {
 	Mapx        string `json:"mapx"`
 	Mapy        string `json:"mapy"`
 	Category    string `json:"category"`
+	Description string `json:"description"`
+	Link        string `json:"link"`
 }
 
 var boldTag = regexp.MustCompile(`</?b>`)
@@ -62,6 +67,7 @@ var boldTag = regexp.MustCompile(`</?b>`)
 // — 네이버가 장소 자체 ID를 제공하지 않으므로 (이름, 주소) 쌍의 해시를 대체 식별자로 쓴다.
 func (it naverItem) toPlace() (Place, error) {
 	name := html.UnescapeString(boldTag.ReplaceAllString(it.Title, ""))
+	description := html.UnescapeString(boldTag.ReplaceAllString(it.Description, ""))
 	address := it.RoadAddress
 	if address == "" {
 		address = it.Address
@@ -84,7 +90,17 @@ func (it naverItem) toPlace() (Place, error) {
 		Lat:             lat,
 		Lng:             lng,
 		Category:        it.Category,
+		Description:     description,
+		NaverURL:        sanitizeHTTPURL(it.Link),
 	}, nil
+}
+
+func sanitizeHTTPURL(value string) string {
+	parsed, err := url.Parse(strings.TrimSpace(value))
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return ""
+	}
+	return parsed.String()
 }
 
 // parseCoord는 네이버가 문자열로 내려주는 mapx/mapy(1e7 스케일 정수)를 십진 좌표로 변환한다.

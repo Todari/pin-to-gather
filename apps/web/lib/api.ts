@@ -1,6 +1,6 @@
 import {config} from './config';
 import {ApiError, parseErrorMessage} from './httpError';
-import {getStoredToken, reissueIdentity} from './identity';
+import {ensureIdentity, getStoredToken, reissueIdentity} from './identity';
 
 export {ApiError} from './httpError';
 
@@ -16,7 +16,7 @@ function buildHeaders(token: string | null, extra?: HeadersInit): Headers {
  * 한국어 메시지의 ApiError로 throw한다. 401을 받으면 identity를 재발급받아 1회 재시도한다.
  */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getStoredToken();
+  const token = getStoredToken() ?? (await ensureIdentity()).token;
   let res = await fetch(`${config.apiBaseUrl}${path}`, {
     ...init,
     headers: buildHeaders(token, init.headers),

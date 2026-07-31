@@ -25,7 +25,6 @@ export const GlobalStyle = css`
   a,
   button {
     cursor: revert;
-    line-height: 0;
   }
 
   button:disabled {
@@ -124,6 +123,7 @@ export const GlobalStyle = css`
 
   body {
     font-family:
+      var(--font-geist-sans),
       'Pretendard',
       -apple-system,
       BlinkMacSystemFont,
@@ -138,7 +138,15 @@ export const GlobalStyle = css`
       'Segoe UI Emoji',
       'Segoe UI Symbol',
       sans-serif;
+    min-height: 100vh;
+    background: #f7f3e8;
+    color: #13221d;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: #4be0b5;
+    color: #13221d;
   }
 `;

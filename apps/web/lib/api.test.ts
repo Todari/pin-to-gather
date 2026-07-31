@@ -48,18 +48,25 @@ describe('apiFetch', () => {
     expect(headers.get('Authorization')).toBe('Bearer tok-1');
   });
 
-  it('저장된 토큰이 없으면 Authorization 헤더 없이 요청한다', async () => {
-    fetchMock.mockResolvedValueOnce(jsonResponse(201, {ok: true}));
+  it('저장된 토큰이 없으면 먼저 identity를 발급받고 같은 토큰으로 요청한다', async () => {
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.endsWith('/api/users')) {
+        return jsonResponse(201, {user: {id: 'u1', nickname: 'n', color: 'c'}, token: 'fresh'});
+      }
+      const headers = new Headers(init?.headers);
+      expect(headers.get('Authorization')).toBe('Bearer fresh');
+      return jsonResponse(200, {ok: true});
+    });
 
     const {apiFetch} = await import('./api');
-    await apiFetch('/api/users', {method: 'POST'});
+    await apiFetch('/api/boards/board-1');
 
-    const [, init] = fetchMock.mock.calls[0]!;
-    const headers = new Headers(init.headers);
-    expect(headers.has('Authorization')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0]![0]).toContain('/api/users');
   });
 
   it('비2xx 응답은 에러 봉투의 한국어 메시지로 ApiError를 던진다', async () => {
+    storage.setItem('ptg.identity', JSON.stringify({user: {id: 'u1', nickname: 'n', color: 'c'}, token: 'tok-1'}));
     fetchMock.mockResolvedValueOnce(jsonResponse(400, {error: '제목은 1~100자여야 합니다'}));
 
     const {apiFetch, ApiError} = await import('./api');
@@ -69,6 +76,7 @@ describe('apiFetch', () => {
   });
 
   it('에러 본문이 JSON이 아니면 기본 메시지로 던진다', async () => {
+    storage.setItem('ptg.identity', JSON.stringify({user: {id: 'u1', nickname: 'n', color: 'c'}, token: 'tok-1'}));
     fetchMock.mockResolvedValue(new Response('internal error', {status: 500}));
 
     const {apiFetch} = await import('./api');
@@ -110,5 +118,27 @@ describe('apiFetch', () => {
     const {apiFetch} = await import('./api');
     await expect(apiFetch('/api/boards/board-1')).rejects.toMatchObject({status: 401});
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('WebSocket 부트스트랩과 REST 첫 요청이 겹쳐도 identity를 한 번만 발급한다', async () => {
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input.endsWith('/api/users')) {
+        await Promise.resolve();
+        return jsonResponse(201, {user: {id: 'u1', nickname: 'n', color: 'c'}, token: 'shared'});
+      }
+      const headers = new Headers(init?.headers);
+      expect(headers.get('Authorization')).toBe('Bearer shared');
+      return jsonResponse(200, {id: 'board-1'});
+    });
+
+    const [{ensureIdentity}, {apiFetch}] = await Promise.all([import('./identity'), import('./api')]);
+    const [identity, board] = await Promise.all([
+      ensureIdentity(),
+      apiFetch<{id: string}>('/api/boards/board-1'),
+    ]);
+
+    expect(identity.token).toBe('shared');
+    expect(board.id).toBe('board-1');
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/api/users'))).toHaveLength(1);
   });
 });

@@ -37,8 +37,35 @@ func (q *Queries) CountFavorites(ctx context.Context, pinID int64) (int64, error
 	return count, err
 }
 
+const deletePinEvaluation = `-- name: DeletePinEvaluation :exec
+DELETE FROM pin_evaluations WHERE pin_id = $1 AND user_id = $2
+`
+
+type DeletePinEvaluationParams struct {
+	PinID  int64
+	UserID string
+}
+
+func (q *Queries) DeletePinEvaluation(ctx context.Context, arg DeletePinEvaluationParams) error {
+	_, err := q.db.Exec(ctx, deletePinEvaluation, arg.PinID, arg.UserID)
+	return err
+}
+
+const getNextVisitOrder = `-- name: GetNextVisitOrder :one
+SELECT COALESCE(MAX(visit_order), 0)::integer + 1
+FROM pins
+WHERE board_id = $1 AND state = 'pinned' AND bucket = 'selected'
+`
+
+func (q *Queries) GetNextVisitOrder(ctx context.Context, boardID string) (int32, error) {
+	row := q.db.QueryRow(ctx, getNextVisitOrder, boardID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getPin = `-- name: GetPin :one
-SELECT id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at FROM pins WHERE id = $1
+SELECT id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order FROM pins WHERE id = $1
 `
 
 func (q *Queries) GetPin(ctx context.Context, id int64) (Pin, error) {
@@ -53,6 +80,11 @@ func (q *Queries) GetPin(ctx context.Context, id int64) (Pin, error) {
 		&i.PinnedBy,
 		&i.PinnedAt,
 		&i.CreatedAt,
+		&i.Bucket,
+		&i.PlanningCategory,
+		&i.PlanningUpdatedBy,
+		&i.PlanningUpdatedAt,
+		&i.VisitOrder,
 	)
 	return i, err
 }
@@ -73,6 +105,104 @@ func (q *Queries) IsFavoritedBy(ctx context.Context, arg IsFavoritedByParams) (b
 	return exists, err
 }
 
+const listBoardPinEvaluations = `-- name: ListBoardPinEvaluations :many
+SELECT
+    e.pin_id,
+    e.user_id,
+    u.nickname,
+    u.color,
+    e.reaction,
+    e.note,
+    e.updated_at
+FROM pin_evaluations e
+JOIN users u ON u.id = e.user_id
+JOIN pins p ON p.id = e.pin_id
+WHERE p.board_id = $1
+ORDER BY e.pin_id, e.updated_at, e.user_id
+`
+
+type ListBoardPinEvaluationsRow struct {
+	PinID     int64
+	UserID    string
+	Nickname  string
+	Color     string
+	Reaction  string
+	Note      string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ListBoardPinEvaluations(ctx context.Context, boardID string) ([]ListBoardPinEvaluationsRow, error) {
+	rows, err := q.db.Query(ctx, listBoardPinEvaluations, boardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBoardPinEvaluationsRow
+	for rows.Next() {
+		var i ListBoardPinEvaluationsRow
+		if err := rows.Scan(
+			&i.PinID,
+			&i.UserID,
+			&i.Nickname,
+			&i.Color,
+			&i.Reaction,
+			&i.Note,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBoardPinSavers = `-- name: ListBoardPinSavers :many
+SELECT
+    p.id AS pin_id,
+    u.id AS user_id,
+    u.nickname,
+    u.color
+FROM pins p
+JOIN users u ON u.id = p.pinned_by
+WHERE p.board_id = $1 AND p.state = 'pinned'
+ORDER BY p.id
+`
+
+type ListBoardPinSaversRow struct {
+	PinID    int64
+	UserID   string
+	Nickname string
+	Color    string
+}
+
+func (q *Queries) ListBoardPinSavers(ctx context.Context, boardID string) ([]ListBoardPinSaversRow, error) {
+	rows, err := q.db.Query(ctx, listBoardPinSavers, boardID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBoardPinSaversRow
+	for rows.Next() {
+		var i ListBoardPinSaversRow
+		if err := rows.Scan(
+			&i.PinID,
+			&i.UserID,
+			&i.Nickname,
+			&i.Color,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBoardPins = `-- name: ListBoardPins :many
 SELECT
     p.id,
@@ -81,6 +211,11 @@ SELECT
     p.first_viewed_by,
     p.pinned_by,
     p.pinned_at,
+    p.bucket,
+    p.planning_category,
+    p.planning_updated_by,
+    p.planning_updated_at,
+    p.visit_order,
     p.created_at,
     pl.external_place_id,
     pl.name,
@@ -88,6 +223,8 @@ SELECT
     pl.lat,
     pl.lng,
     pl.category,
+    pl.description,
+    pl.naver_url,
     (SELECT count(*) FROM favorites f WHERE f.pin_id = p.id) AS favorite_count,
     EXISTS(SELECT 1 FROM favorites f WHERE f.pin_id = p.id AND f.user_id = $2) AS favorited_by_me
 FROM pins p
@@ -102,21 +239,28 @@ type ListBoardPinsParams struct {
 }
 
 type ListBoardPinsRow struct {
-	ID              int64
-	BoardID         string
-	State           PinState
-	FirstViewedBy   string
-	PinnedBy        *string
-	PinnedAt        *time.Time
-	CreatedAt       time.Time
-	ExternalPlaceID string
-	Name            string
-	Address         string
-	Lat             float64
-	Lng             float64
-	Category        string
-	FavoriteCount   int64
-	FavoritedByMe   bool
+	ID                int64
+	BoardID           string
+	State             PinState
+	FirstViewedBy     string
+	PinnedBy          *string
+	PinnedAt          *time.Time
+	Bucket            string
+	PlanningCategory  string
+	PlanningUpdatedBy *string
+	PlanningUpdatedAt *time.Time
+	VisitOrder        int32
+	CreatedAt         time.Time
+	ExternalPlaceID   string
+	Name              string
+	Address           string
+	Lat               float64
+	Lng               float64
+	Category          string
+	Description       string
+	NaverUrl          string
+	FavoriteCount     int64
+	FavoritedByMe     bool
 }
 
 func (q *Queries) ListBoardPins(ctx context.Context, arg ListBoardPinsParams) ([]ListBoardPinsRow, error) {
@@ -135,6 +279,11 @@ func (q *Queries) ListBoardPins(ctx context.Context, arg ListBoardPinsParams) ([
 			&i.FirstViewedBy,
 			&i.PinnedBy,
 			&i.PinnedAt,
+			&i.Bucket,
+			&i.PlanningCategory,
+			&i.PlanningUpdatedBy,
+			&i.PlanningUpdatedAt,
+			&i.VisitOrder,
 			&i.CreatedAt,
 			&i.ExternalPlaceID,
 			&i.Name,
@@ -142,8 +291,63 @@ func (q *Queries) ListBoardPins(ctx context.Context, arg ListBoardPinsParams) ([
 			&i.Lat,
 			&i.Lng,
 			&i.Category,
+			&i.Description,
+			&i.NaverUrl,
 			&i.FavoriteCount,
 			&i.FavoritedByMe,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPinEvaluations = `-- name: ListPinEvaluations :many
+SELECT
+    e.pin_id,
+    e.user_id,
+    u.nickname,
+    u.color,
+    e.reaction,
+    e.note,
+    e.updated_at
+FROM pin_evaluations e
+JOIN users u ON u.id = e.user_id
+WHERE e.pin_id = $1
+ORDER BY e.updated_at, e.user_id
+`
+
+type ListPinEvaluationsRow struct {
+	PinID     int64
+	UserID    string
+	Nickname  string
+	Color     string
+	Reaction  string
+	Note      string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ListPinEvaluations(ctx context.Context, pinID int64) ([]ListPinEvaluationsRow, error) {
+	rows, err := q.db.Query(ctx, listPinEvaluations, pinID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPinEvaluationsRow
+	for rows.Next() {
+		var i ListPinEvaluationsRow
+		if err := rows.Scan(
+			&i.PinID,
+			&i.UserID,
+			&i.Nickname,
+			&i.Color,
+			&i.Reaction,
+			&i.Note,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -169,13 +373,74 @@ func (q *Queries) RemoveFavorite(ctx context.Context, arg RemoveFavoriteParams) 
 	return err
 }
 
+const setPinPlanning = `-- name: SetPinPlanning :one
+UPDATE pins
+SET bucket = CASE
+        WHEN $1::boolean THEN $2
+        ELSE bucket
+    END,
+    planning_category = CASE
+        WHEN $3::boolean THEN $4
+        ELSE planning_category
+    END,
+    visit_order = CASE
+        WHEN $5::boolean THEN $6::integer
+        ELSE visit_order
+    END,
+    planning_updated_by = $7::uuid,
+    planning_updated_at = now()
+WHERE id = $8
+RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order
+`
+
+type SetPinPlanningParams struct {
+	SetBucket           bool
+	Bucket              string
+	SetPlanningCategory bool
+	PlanningCategory    string
+	SetVisitOrder       bool
+	VisitOrder          int32
+	PlanningUpdatedBy   string
+	ID                  int64
+}
+
+func (q *Queries) SetPinPlanning(ctx context.Context, arg SetPinPlanningParams) (Pin, error) {
+	row := q.db.QueryRow(ctx, setPinPlanning,
+		arg.SetBucket,
+		arg.Bucket,
+		arg.SetPlanningCategory,
+		arg.PlanningCategory,
+		arg.SetVisitOrder,
+		arg.VisitOrder,
+		arg.PlanningUpdatedBy,
+		arg.ID,
+	)
+	var i Pin
+	err := row.Scan(
+		&i.ID,
+		&i.BoardID,
+		&i.PlaceID,
+		&i.State,
+		&i.FirstViewedBy,
+		&i.PinnedBy,
+		&i.PinnedAt,
+		&i.CreatedAt,
+		&i.Bucket,
+		&i.PlanningCategory,
+		&i.PlanningUpdatedBy,
+		&i.PlanningUpdatedAt,
+		&i.VisitOrder,
+	)
+	return i, err
+}
+
 const setPinState = `-- name: SetPinState :one
 UPDATE pins
 SET state = $1::pin_state,
     pinned_by = CASE WHEN $1::pin_state = 'pinned' THEN $2::uuid END,
     pinned_at = CASE WHEN $1::pin_state = 'pinned' THEN now() END
 WHERE id = $3
-RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at
+RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order
 `
 
 type SetPinStateParams struct {
@@ -199,6 +464,46 @@ func (q *Queries) SetPinState(ctx context.Context, arg SetPinStateParams) (Pin, 
 		&i.PinnedBy,
 		&i.PinnedAt,
 		&i.CreatedAt,
+		&i.Bucket,
+		&i.PlanningCategory,
+		&i.PlanningUpdatedBy,
+		&i.PlanningUpdatedAt,
+		&i.VisitOrder,
+	)
+	return i, err
+}
+
+const upsertPinEvaluation = `-- name: UpsertPinEvaluation :one
+INSERT INTO pin_evaluations (pin_id, user_id, reaction, note)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (pin_id, user_id) DO UPDATE
+SET reaction = EXCLUDED.reaction,
+    note = EXCLUDED.note,
+    updated_at = now()
+RETURNING pin_id, user_id, reaction, note, updated_at
+`
+
+type UpsertPinEvaluationParams struct {
+	PinID    int64
+	UserID   string
+	Reaction string
+	Note     string
+}
+
+func (q *Queries) UpsertPinEvaluation(ctx context.Context, arg UpsertPinEvaluationParams) (PinEvaluation, error) {
+	row := q.db.QueryRow(ctx, upsertPinEvaluation,
+		arg.PinID,
+		arg.UserID,
+		arg.Reaction,
+		arg.Note,
+	)
+	var i PinEvaluation
+	err := row.Scan(
+		&i.PinID,
+		&i.UserID,
+		&i.Reaction,
+		&i.Note,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -207,7 +512,7 @@ const upsertTracePin = `-- name: UpsertTracePin :one
 INSERT INTO pins (board_id, place_id, state, first_viewed_by)
 VALUES ($1, $2, 'trace', $3)
 ON CONFLICT (board_id, place_id) DO UPDATE SET state = pins.state
-RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at
+RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order
 `
 
 type UpsertTracePinParams struct {
@@ -229,6 +534,11 @@ func (q *Queries) UpsertTracePin(ctx context.Context, arg UpsertTracePinParams) 
 		&i.PinnedBy,
 		&i.PinnedAt,
 		&i.CreatedAt,
+		&i.Bucket,
+		&i.PlanningCategory,
+		&i.PlanningUpdatedBy,
+		&i.PlanningUpdatedAt,
+		&i.VisitOrder,
 	)
 	return i, err
 }
