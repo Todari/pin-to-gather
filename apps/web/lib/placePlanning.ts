@@ -77,6 +77,10 @@ export function groupPlannedPins(pins: Pin[]): Record<PinBucket, Pin[]> {
     if (pin.state === 'pinned') grouped[pin.bucket].push(pin);
   }
   grouped.selected.sort((a, b) => {
+    const dateA = a.scheduledDate ?? '9999-12-31';
+    const dateB = b.scheduledDate ?? '9999-12-31';
+    const dateOrder = dateA.localeCompare(dateB);
+    if (dateOrder !== 0) return dateOrder;
     const orderA = a.visitOrder && a.visitOrder > 0 ? a.visitOrder : Number.MAX_SAFE_INTEGER;
     const orderB = b.visitOrder && b.visitOrder > 0 ? b.visitOrder : Number.MAX_SAFE_INTEGER;
     return orderA - orderB || a.createdAt.localeCompare(b.createdAt) || a.id - b.id;

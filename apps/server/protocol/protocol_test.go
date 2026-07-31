@@ -103,3 +103,19 @@ func TestFavoriteChangedWireFormat(t *testing.T) {
 		t.Fatalf("FavoriteChanged = %s, want %s", got, want)
 	}
 }
+
+func TestBoardUpdatedWireFormat(t *testing.T) {
+	start, end := "2026-08-03", "2026-08-05"
+	at := time.Date(2026, 7, 31, 0, 0, 0, 0, time.UTC)
+	got := marshal(t, protocol.BoardUpdated{
+		Type: protocol.TypeBoardUpdated,
+		Board: protocol.Board{
+			ID: "b1", Title: "부산", StartDate: &start, EndDate: &end,
+			CreatedAt: at, UpdatedAt: at, Members: []protocol.BoardMember{},
+		},
+	})
+	want := `{"type":"board_updated","board":{"id":"b1","title":"부산","startDate":"2026-08-03","endDate":"2026-08-05","createdAt":"2026-07-31T00:00:00Z","updatedAt":"2026-07-31T00:00:00Z","members":[]}}`
+	if got != want {
+		t.Fatalf("BoardUpdated = %s, want %s", got, want)
+	}
+}

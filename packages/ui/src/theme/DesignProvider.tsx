@@ -17,11 +17,14 @@ const defaultTheme: Theme = {
 
 const ThemeContext = createContext<ThemeContextProps | undefined>(undefined);
 
-export const DesignProvider: React.FC<{children: ReactNode}> = ({children}) => {
+export const DesignProvider: React.FC<{children: ReactNode; injectGlobalStyles?: boolean}> = ({
+  children,
+  injectGlobalStyles = true,
+}) => {
   const [theme] = useState<Theme>(defaultTheme);
   return (
     <ThemeContext.Provider value={{theme}}>
-      <Global styles={GlobalStyle} />
+      {injectGlobalStyles ? <Global styles={GlobalStyle} /> : null}
       {children}
     </ThemeContext.Provider>
   );

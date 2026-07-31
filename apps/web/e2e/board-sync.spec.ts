@@ -50,6 +50,15 @@ async function prepareContext(context: BrowserContext, controlSocket = false) {
   });
 }
 
+function localISODate(offsetDays = 0): string {
+  const date = new Date();
+  date.setDate(date.getDate() + offsetDays);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 test('두 참여자의 presence·핀·재연결 정합성과 오류 토스트가 동작한다', async ({browser}) => {
   const contextA = await browser.newContext();
   const contextB = await browser.newContext();
@@ -290,6 +299,98 @@ test('두 참여자의 presence·핀·재연결 정합성과 오류 토스트가
   }
 });
 
+test('날짜별 일정·이동 동선·오늘 방문 완료가 두 참여자에게 실시간 동기화된다', async ({browser}) => {
+  const contextA = await browser.newContext();
+  const contextB = await browser.newContext();
+  await Promise.all([prepareContext(contextA), prepareContext(contextB)]);
+  const pageA = await contextA.newPage();
+  const pageB = await contextB.newPage();
+
+  try {
+    await pageA.goto('/');
+    await pageA.getByRole('textbox', {name: '지도 이름'}).fill(`E2E 여행 일정 ${Date.now()}`);
+    await pageA.getByRole('button', {name: '지도 생성하기'}).click();
+    await expect(pageA).toHaveURL(/\/[0-9a-f-]{36}$/);
+    await expect(pageA.getByText('연결됨', {exact: true})).toBeVisible();
+    await pageA.getByRole('button', {name: '사용법 닫기'}).last().click();
+
+    await pageB.goto(pageA.url());
+    await expect(pageB.getByText('연결됨', {exact: true})).toBeVisible();
+    await pageB.getByRole('button', {name: '사용법 닫기'}).last().click();
+    await expect(pageA.getByText('2명 참여 중', {exact: true})).toBeVisible();
+
+    await pageA.getByRole('textbox', {name: '장소를 검색해보세요'}).fill('부산 여행 코스');
+    await pageA.getByRole('button', {name: '검색'}).click();
+    const results = pageA.getByTestId('search-result');
+    await expect(results).toHaveCount(5);
+
+    for (const index of [0, 1]) {
+      const traceResponse = pageA.waitForResponse(
+        response => response.url().endsWith('/pins') && response.request().method() === 'POST',
+      );
+      await results.nth(index).click();
+      expect((await traceResponse).ok()).toBe(true);
+      await pageA.getByRole('button', {name: '여행 후보에 추가'}).click();
+      await pageA.getByRole('button', {name: '갈 곳', exact: true}).click();
+      await pageA.locator('.pin-detail-sheet').getByRole('button', {name: '닫기', exact: true}).click();
+    }
+    await expect(pageB.getByTestId('place-group-selected').getByTestId('place-board-card')).toHaveCount(2);
+
+    await pageA.getByTestId('trip-planner-toggle').click();
+    await pageB.getByTestId('trip-planner-toggle').click();
+    await expect(pageA.getByTestId('trip-planner')).toBeVisible();
+    await expect(pageB.getByTestId('trip-planner')).toBeVisible();
+
+    const startDate = localISODate();
+    const endDate = localISODate(1);
+    await pageA.getByLabel('여행 시작일').fill(startDate);
+    await pageA.getByLabel('여행 종료일').fill(endDate);
+    const scheduleResponse = pageA.waitForResponse(
+      response => response.url().endsWith('/schedule') && response.request().method() === 'PATCH',
+    );
+    await pageA.getByTestId('trip-dates-save').click();
+    expect((await scheduleResponse).ok()).toBe(true);
+    await expect(pageB.getByLabel('여행 시작일')).toHaveValue(startDate);
+    await expect(pageB.getByTestId('trip-date-tab')).toHaveCount(2);
+
+    await pageA.getByTestId('trip-unscheduled-tab').click();
+    for (const remaining of [1, 0]) {
+      const planningResponse = pageA.waitForResponse(
+        response => /\/api\/pins\/\d+\/planning$/.test(response.url()) && response.request().method() === 'PATCH',
+      );
+      await pageA
+        .getByRole('combobox', {name: /날짜 선택$/})
+        .first()
+        .selectOption(startDate);
+      expect((await planningResponse).ok()).toBe(true);
+      await expect(pageA.getByTestId('trip-place-card')).toHaveCount(remaining);
+    }
+
+    await pageA.locator(`[data-testid="trip-date-tab"][data-date="${startDate}"]`).click();
+    await expect(pageA.getByTestId('trip-place-card')).toHaveCount(2);
+    await expect(pageA.getByTestId('trip-route-layer')).toHaveAttribute('data-point-count', '2');
+    if (useMapStub) await expect(pageA.getByTestId('trip-route-overlay')).toBeVisible();
+
+    await pageB.locator(`[data-testid="trip-date-tab"][data-date="${startDate}"]`).click();
+    await expect(pageB.getByTestId('trip-place-card')).toHaveCount(2);
+    await expect(pageB.getByTestId('trip-route-layer')).toHaveAttribute('data-point-count', '2');
+
+    const completeResponse = pageA.waitForResponse(
+      response => /\/api\/pins\/\d+\/planning$/.test(response.url()) && response.request().method() === 'PATCH',
+    );
+    await pageA
+      .getByRole('button', {name: /방문 완료$/})
+      .first()
+      .click();
+    expect((await completeResponse).ok()).toBe(true);
+    await expect(pageB.getByRole('button', {name: /방문 완료 취소$/})).toHaveCount(1);
+    await expect(pageB.getByTestId('today-trip-summary')).toContainText('1/2');
+    await expect(pageB.getByTestId('today-trip-summary')).toContainText('다음 장소');
+  } finally {
+    await Promise.allSettled([contextB.close(), contextA.close()]);
+  }
+});
+
 test('모바일에서는 검색·보드·현위치 조작부가 겹치지 않고 여행 중에도 쓸 수 있다', async ({browser}) => {
   const context = await browser.newContext({
     viewport: {width: 375, height: 667},
@@ -309,6 +410,20 @@ test('모바일에서는 검색·보드·현위치 조작부가 겹치지 않고
     await expect(page.getByTestId('board-guide')).toBeVisible();
     await page.getByRole('button', {name: '사용법 닫기'}).last().click();
     await expect(page.getByTestId('board-guide')).toHaveCount(0);
+
+    await page.getByTestId('trip-planner-toggle').click();
+    const tripPlanner = page.getByTestId('trip-planner');
+    await expect(tripPlanner).toBeVisible();
+    await expect(page.locator('.search-panel')).toBeHidden();
+    await expect(page.locator('.place-board-toggle')).toBeHidden();
+    await expect(page.getByTestId('pin-filter')).toBeHidden();
+    await expect(page.getByTestId('current-location')).toBeHidden();
+    const tripPlannerBounds = await tripPlanner.boundingBox();
+    expect(tripPlannerBounds).not.toBeNull();
+    expect(tripPlannerBounds!.x).toBeGreaterThanOrEqual(0);
+    expect(tripPlannerBounds!.x + tripPlannerBounds!.width).toBeLessThanOrEqual(375);
+    expect(tripPlannerBounds!.y + tripPlannerBounds!.height).toBeLessThanOrEqual(667);
+    await tripPlanner.getByRole('button', {name: '여행 일정 닫기'}).click();
 
     await page.getByTestId('current-location').click();
     await expect(page.getByTestId('toast')).toContainText('현재 위치로 지도를 옮겼어요');

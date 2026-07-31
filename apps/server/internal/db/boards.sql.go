@@ -10,8 +10,34 @@ import (
 	"time"
 )
 
+const clearPinSchedulesOutsideRange = `-- name: ClearPinSchedulesOutsideRange :exec
+UPDATE pins
+SET scheduled_date = NULL,
+    completed_at = NULL,
+    visit_order = 0,
+    planning_updated_at = now()
+WHERE board_id = $1
+  AND scheduled_date IS NOT NULL
+  AND (
+      $2::date IS NULL
+      OR scheduled_date < $2::date
+      OR scheduled_date > $3::date
+  )
+`
+
+type ClearPinSchedulesOutsideRangeParams struct {
+	BoardID   string
+	StartDate *time.Time
+	EndDate   *time.Time
+}
+
+func (q *Queries) ClearPinSchedulesOutsideRange(ctx context.Context, arg ClearPinSchedulesOutsideRangeParams) error {
+	_, err := q.db.Exec(ctx, clearPinSchedulesOutsideRange, arg.BoardID, arg.StartDate, arg.EndDate)
+	return err
+}
+
 const createBoard = `-- name: CreateBoard :one
-INSERT INTO boards (title) VALUES ($1) RETURNING id, title, created_at, updated_at
+INSERT INTO boards (title) VALUES ($1) RETURNING id, title, created_at, updated_at, start_date, end_date
 `
 
 func (q *Queries) CreateBoard(ctx context.Context, title string) (Board, error) {
@@ -22,12 +48,14 @@ func (q *Queries) CreateBoard(ctx context.Context, title string) (Board, error) 
 		&i.Title,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartDate,
+		&i.EndDate,
 	)
 	return i, err
 }
 
 const getBoard = `-- name: GetBoard :one
-SELECT id, title, created_at, updated_at FROM boards WHERE id = $1
+SELECT id, title, created_at, updated_at, start_date, end_date FROM boards WHERE id = $1
 `
 
 func (q *Queries) GetBoard(ctx context.Context, id string) (Board, error) {
@@ -38,6 +66,8 @@ func (q *Queries) GetBoard(ctx context.Context, id string) (Board, error) {
 		&i.Title,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartDate,
+		&i.EndDate,
 	)
 	return i, err
 }
@@ -100,6 +130,35 @@ func (q *Queries) ListBoardMembers(ctx context.Context, boardID string) ([]ListB
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateBoardSchedule = `-- name: UpdateBoardSchedule :one
+UPDATE boards
+SET start_date = $1::date,
+    end_date = $2::date,
+    updated_at = now()
+WHERE id = $3
+RETURNING id, title, created_at, updated_at, start_date, end_date
+`
+
+type UpdateBoardScheduleParams struct {
+	StartDate *time.Time
+	EndDate   *time.Time
+	ID        string
+}
+
+func (q *Queries) UpdateBoardSchedule(ctx context.Context, arg UpdateBoardScheduleParams) (Board, error) {
+	row := q.db.QueryRow(ctx, updateBoardSchedule, arg.StartDate, arg.EndDate, arg.ID)
+	var i Board
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.StartDate,
+		&i.EndDate,
+	)
+	return i, err
 }
 
 const upsertBoardMember = `-- name: UpsertBoardMember :exec

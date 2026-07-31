@@ -172,3 +172,38 @@ func TestWSJoinUpsertsMembership(t *testing.T) {
 		t.Fatalf("bob이 멤버여야 함: %+v", b.Members)
 	}
 }
+
+func TestBoardScheduleBroadcast(t *testing.T) {
+	ts := newTestServer(t)
+	owner := createUser(t, ts)
+	watcher := createUser(t, ts)
+	boardID := createBoard(t, ts, owner.Token, "일정 방송")
+
+	conn := dialWS(t, ts, boardID, watcher.Token)
+	readWS(t, conn) // welcome
+
+	res := patchJSON(
+		t,
+		ts,
+		"/api/boards/"+boardID+"/schedule",
+		owner.Token,
+		`{"startDate":"2026-08-03","endDate":"2026-08-05"}`,
+	)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("일정 변경 status = %d, want 200", res.StatusCode)
+	}
+	res.Body.Close()
+
+	typ, data := readWS(t, conn)
+	if typ != protocol.TypeBoardUpdated {
+		t.Fatalf("board_updated를 받아야 함: %s", data)
+	}
+	var updated protocol.BoardUpdated
+	if err := json.Unmarshal(data, &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Board.StartDate == nil || *updated.Board.StartDate != "2026-08-03" ||
+		updated.Board.EndDate == nil || *updated.Board.EndDate != "2026-08-05" {
+		t.Fatalf("board_updated 일정 불일치: %+v", updated.Board)
+	}
+}

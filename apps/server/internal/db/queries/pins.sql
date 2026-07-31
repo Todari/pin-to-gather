@@ -15,7 +15,9 @@ SELECT * FROM pins WHERE id = $1;
 UPDATE pins
 SET state = sqlc.arg(state)::pin_state,
     pinned_by = CASE WHEN sqlc.arg(state)::pin_state = 'pinned' THEN sqlc.arg(pinned_by)::uuid END,
-    pinned_at = CASE WHEN sqlc.arg(state)::pin_state = 'pinned' THEN now() END
+    pinned_at = CASE WHEN sqlc.arg(state)::pin_state = 'pinned' THEN now() END,
+    scheduled_date = CASE WHEN sqlc.arg(state)::pin_state = 'pinned' THEN scheduled_date END,
+    completed_at = CASE WHEN sqlc.arg(state)::pin_state = 'pinned' THEN completed_at END
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
@@ -33,6 +35,17 @@ SET bucket = CASE
         WHEN sqlc.arg(set_visit_order)::boolean THEN sqlc.arg(visit_order)::integer
         ELSE visit_order
     END,
+    scheduled_date = CASE
+        WHEN sqlc.arg(set_scheduled_date)::boolean THEN sqlc.narg(scheduled_date)::date
+        ELSE scheduled_date
+    END,
+    completed_at = CASE
+        WHEN sqlc.arg(set_completed)::boolean AND sqlc.arg(completed)::boolean THEN now()
+        WHEN sqlc.arg(set_completed)::boolean THEN NULL
+        WHEN sqlc.arg(set_scheduled_date)::boolean
+             AND scheduled_date IS DISTINCT FROM sqlc.narg(scheduled_date)::date THEN NULL
+        ELSE completed_at
+    END,
     planning_updated_by = sqlc.arg(planning_updated_by)::uuid,
     planning_updated_at = now()
 WHERE id = sqlc.arg(id)
@@ -41,7 +54,10 @@ RETURNING *;
 -- name: GetNextVisitOrder :one
 SELECT COALESCE(MAX(visit_order), 0)::integer + 1
 FROM pins
-WHERE board_id = $1 AND state = 'pinned' AND bucket = 'selected';
+WHERE board_id = sqlc.arg(board_id)
+  AND state = 'pinned'
+  AND bucket = 'selected'
+  AND scheduled_date IS NOT DISTINCT FROM sqlc.narg(scheduled_date)::date;
 
 -- name: UpsertPinEvaluation :one
 INSERT INTO pin_evaluations (pin_id, user_id, reaction, note)
@@ -122,6 +138,8 @@ SELECT
     p.planning_updated_by,
     p.planning_updated_at,
     p.visit_order,
+    p.scheduled_date,
+    p.completed_at,
     p.created_at,
     pl.external_place_id,
     pl.name,

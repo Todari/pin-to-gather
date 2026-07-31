@@ -12,6 +12,7 @@ const (
 	TypeUserJoined      = "user_joined"
 	TypeUserLeft        = "user_left"
 	TypeSearchActivity  = "search_activity"
+	TypeBoardUpdated    = "board_updated"
 	TypePinUpserted     = "pin_upserted"
 	TypeFavoriteChanged = "favorite_changed"
 )
@@ -100,6 +101,12 @@ type SearchActivity struct {
 	UserID string    `json:"userId"`
 	Query  string    `json:"query"`
 	At     time.Time `json:"at" tstype:"string"`
+}
+
+// BoardUpdated는 여행 날짜 등 보드 설정 변경을 브로드캐스트한다.
+type BoardUpdated struct {
+	Type  string `json:"type" tstype:"'board_updated'"`
+	Board Board  `json:"board"`
 }
 
 // PinUpserted는 핀 생성·상태 변경을 브로드캐스트한다.

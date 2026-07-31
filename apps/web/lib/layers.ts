@@ -8,6 +8,7 @@ export const UI_LAYERS = {
   legend: 12,
   placeBoard: 20,
   placeBoardToggle: 21,
+  tripPlanner: 25,
   pinDetail: 30,
   toast: 80,
   guideBackdrop: 90,
@@ -17,6 +18,7 @@ export const UI_LAYERS = {
 export const MAP_LAYERS = {
   tracePin: 100,
   pinnedPin: 150,
+  tripRoute: 175,
   presence: 200,
   searchResult: 300,
 } as const;

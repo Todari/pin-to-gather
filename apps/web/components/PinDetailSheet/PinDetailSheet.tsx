@@ -8,6 +8,7 @@ import {buildNaverMapLink, buildNaverRouteLink} from '@/lib/naverMapLink';
 import {showErrorToast} from '@/lib/toast';
 import {usePins} from '@/hooks/usePins';
 import {UI_LAYERS} from '@/lib/layers';
+import {formatTripDate} from '@/lib/tripSchedule';
 import {
   PIN_REACTIONS,
   PLACE_BUCKETS,
@@ -398,6 +399,48 @@ export function PinDetailSheet({boardUuid, target, isConnected, selfId, onClose}
           </a>
         ))}
       </section>
+
+      {pin?.state === 'pinned' && pin.bucket === 'selected' ? (
+        <section
+          data-testid="pin-trip-schedule-status"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'auto minmax(0, 1fr)',
+            alignItems: 'center',
+            gap: 9,
+            padding: 10,
+            border: `2px solid ${ink}`,
+            borderRadius: 5,
+            background: pin.completedAt ? mint : butter,
+          }}
+        >
+          <span
+            aria-hidden
+            style={{
+              display: 'grid',
+              width: 30,
+              height: 30,
+              placeItems: 'center',
+              border: `2px solid ${ink}`,
+              borderRadius: '50%',
+              background: white,
+              fontSize: 11,
+              fontWeight: 950,
+            }}
+          >
+            {pin.completedAt ? '✓' : pin.visitOrder || '–'}
+          </span>
+          <span>
+            <strong style={{display: 'block', marginBottom: 2, fontSize: 11, fontWeight: 950}}>
+              {pin.scheduledDate ? formatTripDate(pin.scheduledDate) : '아직 날짜를 정하지 않았어요'}
+            </strong>
+            <span style={{display: 'block', color: '#625D6B', fontSize: 9, fontWeight: 750}}>
+              {pin.completedAt ? '방문 완료 · ' : ''}
+              상단 ‘일정’에서 날짜와 순서를 바꿀 수 있어요.
+            </span>
+          </span>
+        </section>
+      ) : null}
 
       {pin?.state === 'pinned' ? (
         <>

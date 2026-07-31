@@ -230,6 +230,45 @@
     }
   }
 
+  class Polyline {
+    constructor(options) {
+      this.options = options;
+      this._element = null;
+      this._render();
+    }
+
+    _render() {
+      if (!this.options.map) return;
+      if (!this._element) {
+        this._element = document.createElement('div');
+        this._element.dataset.testid = 'trip-route-overlay';
+        this._element.style.position = 'absolute';
+        this._element.style.left = '30%';
+        this._element.style.top = '42%';
+        this._element.style.width = '42%';
+        this._element.style.height = '6px';
+        this._element.style.transform = 'rotate(-18deg)';
+        this._element.style.transformOrigin = 'left center';
+        this._element.style.pointerEvents = 'none';
+        this.options.map.container.appendChild(this._element);
+      }
+      this._element.style.zIndex = String(this.options.zIndex || 175);
+      this._element.style.background = this.options.strokeColor || '#3558F4';
+      this._element.style.opacity = String(this.options.strokeOpacity ?? 0.9);
+      this._element.style.border = '1px dashed #13221D';
+    }
+
+    setMap(map) {
+      this.options.map = map;
+      if (!map && this._element) {
+        this._element.remove();
+        this._element = null;
+      } else {
+        this._render();
+      }
+    }
+  }
+
   class Point {
     constructor(x, y) {
       this.x = x;
@@ -245,6 +284,7 @@
       Marker,
       Rectangle,
       Circle,
+      Polyline,
       Point,
       Event: {
         addListener(target, name, callback) {

@@ -11,6 +11,7 @@ import {
   planningCategoryLabel,
 } from '@/lib/placePlanning';
 import {UI_LAYERS} from '@/lib/layers';
+import {formatTripDate} from '@/lib/tripSchedule';
 
 const {ink, canvas, cobalt, mint, orange, butter, white} = PIN_COLORS;
 
@@ -201,8 +202,13 @@ export function PlaceBoard({pins, onSelectPin, onMoveSelected, movingPinId, onOp
                     </div>
                   ) : (
                     <div style={{display: 'flex', flexDirection: 'column', gap: 6}}>
-                      {bucketPins.map((pin, pinIndex) => {
+                      {bucketPins.map(pin => {
                         const counts = countPinReactions(pin.evaluations);
+                        const sameDayPins =
+                          bucket.value === 'selected'
+                            ? bucketPins.filter(item => item.scheduledDate === pin.scheduledDate)
+                            : [];
+                        const sameDayIndex = sameDayPins.findIndex(item => item.id === pin.id);
                         return (
                           <div
                             key={pin.id}
@@ -236,7 +242,7 @@ export function PlaceBoard({pins, onSelectPin, onMoveSelected, movingPinId, onOp
                               {bucket.value === 'selected' ? (
                                 <span
                                   data-testid="visit-order"
-                                  aria-label={`방문 순서 ${pinIndex + 1}`}
+                                  aria-label={`방문 순서 ${pin.visitOrder || sameDayIndex + 1}`}
                                   style={{
                                     display: 'grid',
                                     width: 25,
@@ -250,7 +256,7 @@ export function PlaceBoard({pins, onSelectPin, onMoveSelected, movingPinId, onOp
                                     fontWeight: 950,
                                   }}
                                 >
-                                  {pinIndex + 1}
+                                  {pin.visitOrder || sameDayIndex + 1}
                                 </span>
                               ) : null}
                               <span style={{minWidth: 0}}>
@@ -279,6 +285,14 @@ export function PlaceBoard({pins, onSelectPin, onMoveSelected, movingPinId, onOp
                                   }}
                                 >
                                   <span>{planningCategoryLabel(pin.planningCategory)}</span>
+                                  {bucket.value === 'selected' ? (
+                                    <>
+                                      <span aria-hidden>·</span>
+                                      <span data-testid="place-card-scheduled-date">
+                                        {pin.scheduledDate ? formatTripDate(pin.scheduledDate) : '날짜 미정'}
+                                      </span>
+                                    </>
+                                  ) : null}
                                   {pin.savedBy ? (
                                     <>
                                       <span aria-hidden>·</span>
@@ -315,7 +329,7 @@ export function PlaceBoard({pins, onSelectPin, onMoveSelected, movingPinId, onOp
                                 ♥{counts.want} · ○{counts.okay} · ×{counts.pass}
                               </span>
                             </button>
-                            {bucket.value === 'selected' && bucketPins.length > 1 ? (
+                            {bucket.value === 'selected' && sameDayPins.length > 1 ? (
                               <div
                                 style={{
                                   display: 'grid',
@@ -324,11 +338,11 @@ export function PlaceBoard({pins, onSelectPin, onMoveSelected, movingPinId, onOp
                                 }}
                               >
                                 {[
-                                  {label: '앞 순서로', direction: -1 as const, disabled: pinIndex === 0},
+                                  {label: '앞 순서로', direction: -1 as const, disabled: sameDayIndex === 0},
                                   {
                                     label: '뒤 순서로',
                                     direction: 1 as const,
-                                    disabled: pinIndex === bucketPins.length - 1,
+                                    disabled: sameDayIndex === sameDayPins.length - 1,
                                   },
                                 ].map(action => (
                                   <button

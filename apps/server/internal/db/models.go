@@ -57,6 +57,8 @@ type Board struct {
 	Title     string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	StartDate *time.Time
+	EndDate   *time.Time
 }
 
 type BoardMember struct {
@@ -86,6 +88,8 @@ type Pin struct {
 	PlanningUpdatedBy *string
 	PlanningUpdatedAt *time.Time
 	VisitOrder        int32
+	ScheduledDate     *time.Time
+	CompletedAt       *time.Time
 }
 
 type PinEvaluation struct {

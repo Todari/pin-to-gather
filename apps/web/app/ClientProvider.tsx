@@ -34,7 +34,7 @@ export default function ClientProvider({
 
   return (
     <QueryClientProvider client={client}>
-      <DesignProvider>
+      <DesignProvider injectGlobalStyles={false}>
         {children}
         <ToastViewport />
       </DesignProvider>

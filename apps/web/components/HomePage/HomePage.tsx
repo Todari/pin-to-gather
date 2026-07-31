@@ -26,8 +26,8 @@ const FEATURES = [
   },
   {
     number: '03',
-    title: '여행 중에도 같이 봐요',
-    description: '가입 없이 링크로 접속해 같은 지도와 친구들의 커서를 실시간으로 확인해요.',
+    title: '여행 당일까지 이어져요',
+    description: '날짜별 동선을 짜고 여행 중에는 다음 장소·길찾기·방문 완료를 한 화면에서 확인해요.',
     color: sky,
   },
 ] as const;

@@ -19,6 +19,8 @@ export interface BoardMember {
 export interface Board {
   id: string;
   title: string;
+  startDate?: string;
+  endDate?: string;
   createdAt: string;
   updatedAt: string;
   members: BoardMember[];
@@ -52,6 +54,8 @@ export interface Pin {
   planningUpdatedBy?: string;
   planningUpdatedAt?: string;
   visitOrder: number /* int32 */;
+  scheduledDate?: string;
+  completedAt?: string;
   evaluations: PinEvaluation[];
   firstViewedBy: string;
   pinnedBy?: string;
@@ -64,6 +68,10 @@ export interface Pin {
 export interface CreateBoardRequest {
   title: string;
 }
+export interface UpdateBoardScheduleRequest {
+  startDate: string;
+  endDate: string;
+}
 export interface UpsertPinRequest {
   placeId: string;
 }
@@ -74,6 +82,8 @@ export interface SetPinPlanningRequest {
   bucket?: 'inbox' | 'candidate' | 'selected' | 'later' | 'excluded';
   category?: 'food' | 'cafe' | 'drink' | 'activity' | 'stay' | 'other';
   visitOrder?: number /* int32 */;
+  scheduledDate?: string;
+  completed?: boolean;
 }
 export interface UpsertPinEvaluationRequest {
   reaction: 'want' | 'okay' | 'pass';
@@ -111,6 +121,10 @@ export const TypeUserLeft = "user_left";
  * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
  */
 export const TypeSearchActivity = "search_activity";
+/**
+ * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
+ */
+export const TypeBoardUpdated = "board_updated";
 /**
  * 메시지 타입 상수. 와이어의 type 필드 값 — 문자열 리터럴 직접 사용 금지.
  */
@@ -190,6 +204,13 @@ export interface SearchActivity {
   userId: string;
   query: string;
   at: string;
+}
+/**
+ * BoardUpdated는 여행 날짜 등 보드 설정 변경을 브로드캐스트한다.
+ */
+export interface BoardUpdated {
+  type: 'board_updated';
+  board: Board;
 }
 /**
  * PinUpserted는 핀 생성·상태 변경을 브로드캐스트한다.

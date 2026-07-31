@@ -19,22 +19,27 @@ import {SearchPanel} from '@/components/SearchPanel';
 import {PinLayer} from '@/components/PinLayer';
 import {PinDetailSheet, type PinDetailSheetTarget} from '@/components/PinDetailSheet';
 import {PlaceBoard} from '@/components/PlaceBoard';
+import {TripPlanner} from '@/components/TripPlanner';
+import {TripRouteLayer} from '@/components/TripRouteLayer';
 import {BoardGuide} from '@/components/BoardGuide';
 import {UI_LAYERS} from '@/lib/layers';
 import {showErrorToast, showToast} from '@/lib/toast';
-import {groupPlannedPins} from '@/lib/placePlanning';
+import {currentTripDate, enumerateTripDates, scheduledPinsForDate} from '@/lib/tripSchedule';
 
-const {ink, canvas, cobalt, butter, white} = PIN_COLORS;
+const {ink, canvas, cobalt, mint, butter, white} = PIN_COLORS;
 
 export default function BoardPage() {
   const boardUuid = useParams().boardUuid as string;
-  const {data: board, error, isPending} = useBoard(boardUuid);
+  const boardState = useBoard(boardUuid);
+  const {data: board, error, isPending} = boardState;
   const naverMaps = useNaverMaps();
   const [map, setMap] = useState<naver.maps.Map | null>(null);
   const [detailTarget, setDetailTarget] = useState<PinDetailSheetTarget | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
+  const [tripOpen, setTripOpen] = useState(false);
+  const [activeTripDate, setActiveTripDate] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState<'idle' | 'shared' | 'copied'>('idle');
   const [locationStatus, setLocationStatus] = useState<'idle' | 'loading' | 'ready'>('idle');
   const [movingPinId, setMovingPinId] = useState<number | null>(null);
@@ -49,7 +54,14 @@ export default function BoardPage() {
     sendCursor,
   } = useBoardSocket(boardUuid, {
     onWelcome: reconnected => {
-      if (reconnected) void pins.revalidate();
+      if (reconnected) {
+        void pins.revalidate();
+        void boardState.revalidate();
+      }
+    },
+    onBoardUpdated: updatedBoard => {
+      boardState.upsertBoard(updatedBoard);
+      void pins.revalidate();
     },
     onPinUpserted: pin => pins.upsertPin(pin),
     onFavoriteChanged: event => pins.applyFavorite(event, self?.id ?? null),
@@ -61,6 +73,13 @@ export default function BoardPage() {
   useEffect(() => {
     if (window.localStorage.getItem('ptg-board-guide-seen-v1') !== 'true') setShowGuide(true);
   }, []);
+
+  useEffect(() => {
+    if (!tripOpen) return;
+    const dates = enumerateTripDates(board?.startDate, board?.endDate);
+    const fallback = currentTripDate(board?.startDate, board?.endDate) ?? dates[0] ?? null;
+    setActiveTripDate(current => (current && dates.includes(current) ? current : fallback));
+  }, [board?.endDate, board?.startDate, tripOpen]);
 
   useEffect(
     () => () => {
@@ -75,11 +94,13 @@ export default function BoardPage() {
 
   const handleSelectPlace = (place: Place) => {
     map?.panTo(new naver.maps.LatLng(place.location.lat, place.location.lng));
+    setTripOpen(false);
     setDetailTarget({place});
   };
 
   const handleSelectPin = (pin: Pin) => {
     map?.panTo(new naver.maps.LatLng(pin.place.location.lat, pin.place.location.lng));
+    setTripOpen(false);
     setDetailTarget({place: pin.place, initialPin: pin});
   };
 
@@ -155,27 +176,49 @@ export default function BoardPage() {
     );
   };
 
-  const handleMoveSelected = async (pin: Pin, direction: -1 | 1) => {
-    const selected = groupPlannedPins(pins.pins).selected;
+  const handleSwapPins = async (pin: Pin, other: Pin) => {
+    const selected = scheduledPinsForDate(pins.pins, pin.scheduledDate ?? null);
     const currentIndex = selected.findIndex(item => item.id === pin.id);
-    const other = selected[currentIndex + direction];
-    if (currentIndex < 0 || !other) return;
-
     const currentOrder = pin.visitOrder && pin.visitOrder > 0 ? pin.visitOrder : currentIndex + 1;
-    const otherOrder = other.visitOrder && other.visitOrder > 0 ? other.visitOrder : currentIndex + direction + 1;
+    const otherIndex = selected.findIndex(item => item.id === other.id);
+    const otherOrder = other.visitOrder && other.visitOrder > 0 ? other.visitOrder : otherIndex + 1;
     setMovingPinId(pin.id);
     try {
       await Promise.all([
         pins.setPlanning(pin.id, {visitOrder: otherOrder}),
         pins.setPlanning(other.id, {visitOrder: currentOrder}),
       ]);
-      showToast('여행 순서를 바꿨어요');
     } catch (moveError) {
       await pins.revalidate();
-      showErrorToast(moveError, '여행 순서를 바꾸지 못했습니다');
+      throw moveError;
     } finally {
       setMovingPinId(null);
     }
+  };
+
+  const handleMoveSelected = async (pin: Pin, direction: -1 | 1) => {
+    const selected = scheduledPinsForDate(pins.pins, pin.scheduledDate ?? null);
+    const currentIndex = selected.findIndex(item => item.id === pin.id);
+    const other = selected[currentIndex + direction];
+    if (currentIndex < 0 || !other) return;
+    try {
+      await handleSwapPins(pin, other);
+      showToast('여행 순서를 바꿨어요');
+    } catch (moveError) {
+      showErrorToast(moveError, '여행 순서를 바꾸지 못했습니다');
+    }
+  };
+
+  const toggleTripPlanner = () => {
+    setTripOpen(value => {
+      const next = !value;
+      if (next) {
+        const dates = enumerateTripDates(board?.startDate, board?.endDate);
+        setActiveTripDate(currentTripDate(board?.startDate, board?.endDate) ?? dates[0] ?? null);
+        setDetailTarget(null);
+      }
+      return next;
+    });
   };
 
   if (isPending) {
@@ -238,6 +281,7 @@ export default function BoardPage() {
         searchOpen ? 'board-shell--search-open' : '',
         boardOpen ? 'board-shell--board-open' : '',
         detailTarget ? 'board-shell--detail-open' : '',
+        tripOpen ? 'board-shell--trip-open' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -319,6 +363,41 @@ export default function BoardPage() {
         <div className="board-toolbar-actions" style={{display: 'flex', alignItems: 'center', gap: 12}}>
           <button
             type="button"
+            className="board-trip-button"
+            data-testid="trip-planner-toggle"
+            aria-expanded={tripOpen}
+            aria-label={
+              tripOpen
+                ? '여행 일정 닫기'
+                : currentTripDate(board.startDate, board.endDate)
+                  ? '오늘 일정 열기'
+                  : '여행 일정 열기'
+            }
+            onClick={toggleTripPlanner}
+            style={{
+              display: 'inline-flex',
+              height: 32,
+              alignItems: 'center',
+              gap: 6,
+              padding: '0 9px',
+              border: `2px solid ${ink}`,
+              borderRadius: 16,
+              background: tripOpen ? cobalt : mint,
+              boxShadow: `2px 2px 0 ${ink}`,
+              color: tripOpen ? white : ink,
+              cursor: 'pointer',
+              fontSize: 10,
+              fontWeight: 900,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <span aria-hidden>{currentTripDate(board.startDate, board.endDate) ? '▶' : '▦'}</span>
+            <span className="board-trip-label">
+              {currentTripDate(board.startDate, board.endDate) ? '오늘 일정' : '일정'}
+            </span>
+          </button>
+          <button
+            type="button"
             className="board-share-button"
             data-testid="board-share"
             aria-label={
@@ -391,6 +470,7 @@ export default function BoardPage() {
       <PresenceLayer map={map} store={presenceStore} dimmed={socketStatus !== 'connected'} />
       {showGuide ? <BoardGuide onClose={closeGuide} /> : null}
       <PinLayer map={map} boardUuid={boardUuid} onSelectPin={handleSelectPin} />
+      <TripRouteLayer map={map} pins={pins.pins} activeDate={tripOpen ? activeTripDate : null} />
       <PlaceBoard
         pins={pins.pins}
         onSelectPin={handleSelectPin}
@@ -398,6 +478,25 @@ export default function BoardPage() {
         movingPinId={movingPinId}
         onOpenChange={setBoardOpen}
       />
+      {tripOpen ? (
+        <TripPlanner
+          board={board}
+          pins={pins.pins}
+          activeDate={activeTripDate}
+          isConnected={isConnected}
+          onActiveDateChange={setActiveTripDate}
+          onUpdateSchedule={async schedule => {
+            const updated = await boardState.updateSchedule(schedule);
+            await pins.revalidate();
+            const dates = enumerateTripDates(updated.startDate, updated.endDate);
+            setActiveTripDate(currentTripDate(updated.startDate, updated.endDate) ?? dates[0] ?? null);
+          }}
+          onSetPlanning={pins.setPlanning}
+          onSwapPins={handleSwapPins}
+          onSelectPin={handleSelectPin}
+          onClose={() => setTripOpen(false)}
+        />
+      ) : null}
       <SearchPanel
         boardUuid={boardUuid}
         map={map}
@@ -457,6 +556,11 @@ export default function BoardPage() {
         />
       ) : null}
       <style>{`
+        .board-shell--trip-open .place-board,
+        .board-shell--trip-open .place-board-toggle {
+          display: none !important;
+        }
+
         @media (max-width: 520px) {
           .board-toolbar {
             top: 8px !important;
@@ -492,6 +596,16 @@ export default function BoardPage() {
           }
 
           .board-share-label {
+            display: none;
+          }
+
+          .board-trip-button {
+            width: 32px !important;
+            padding: 0 !important;
+            justify-content: center !important;
+          }
+
+          .board-trip-label {
             display: none;
           }
 
@@ -532,7 +646,12 @@ export default function BoardPage() {
           .board-shell--detail-open .pin-legend,
           .board-shell--detail-open [data-testid='pin-legend-toggle'],
           .board-shell--detail-open .pin-layer-filter,
-          .board-shell--detail-open .current-location-control {
+          .board-shell--detail-open .current-location-control,
+          .board-shell--trip-open .search-panel,
+          .board-shell--trip-open .pin-legend,
+          .board-shell--trip-open [data-testid='pin-legend-toggle'],
+          .board-shell--trip-open .pin-layer-filter,
+          .board-shell--trip-open .current-location-control {
             display: none !important;
           }
         }

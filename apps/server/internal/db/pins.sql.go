@@ -54,18 +54,26 @@ func (q *Queries) DeletePinEvaluation(ctx context.Context, arg DeletePinEvaluati
 const getNextVisitOrder = `-- name: GetNextVisitOrder :one
 SELECT COALESCE(MAX(visit_order), 0)::integer + 1
 FROM pins
-WHERE board_id = $1 AND state = 'pinned' AND bucket = 'selected'
+WHERE board_id = $1
+  AND state = 'pinned'
+  AND bucket = 'selected'
+  AND scheduled_date IS NOT DISTINCT FROM $2::date
 `
 
-func (q *Queries) GetNextVisitOrder(ctx context.Context, boardID string) (int32, error) {
-	row := q.db.QueryRow(ctx, getNextVisitOrder, boardID)
+type GetNextVisitOrderParams struct {
+	BoardID       string
+	ScheduledDate *time.Time
+}
+
+func (q *Queries) GetNextVisitOrder(ctx context.Context, arg GetNextVisitOrderParams) (int32, error) {
+	row := q.db.QueryRow(ctx, getNextVisitOrder, arg.BoardID, arg.ScheduledDate)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const getPin = `-- name: GetPin :one
-SELECT id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order FROM pins WHERE id = $1
+SELECT id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order, scheduled_date, completed_at FROM pins WHERE id = $1
 `
 
 func (q *Queries) GetPin(ctx context.Context, id int64) (Pin, error) {
@@ -85,6 +93,8 @@ func (q *Queries) GetPin(ctx context.Context, id int64) (Pin, error) {
 		&i.PlanningUpdatedBy,
 		&i.PlanningUpdatedAt,
 		&i.VisitOrder,
+		&i.ScheduledDate,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -216,6 +226,8 @@ SELECT
     p.planning_updated_by,
     p.planning_updated_at,
     p.visit_order,
+    p.scheduled_date,
+    p.completed_at,
     p.created_at,
     pl.external_place_id,
     pl.name,
@@ -250,6 +262,8 @@ type ListBoardPinsRow struct {
 	PlanningUpdatedBy *string
 	PlanningUpdatedAt *time.Time
 	VisitOrder        int32
+	ScheduledDate     *time.Time
+	CompletedAt       *time.Time
 	CreatedAt         time.Time
 	ExternalPlaceID   string
 	Name              string
@@ -284,6 +298,8 @@ func (q *Queries) ListBoardPins(ctx context.Context, arg ListBoardPinsParams) ([
 			&i.PlanningUpdatedBy,
 			&i.PlanningUpdatedAt,
 			&i.VisitOrder,
+			&i.ScheduledDate,
+			&i.CompletedAt,
 			&i.CreatedAt,
 			&i.ExternalPlaceID,
 			&i.Name,
@@ -387,10 +403,21 @@ SET bucket = CASE
         WHEN $5::boolean THEN $6::integer
         ELSE visit_order
     END,
-    planning_updated_by = $7::uuid,
+    scheduled_date = CASE
+        WHEN $7::boolean THEN $8::date
+        ELSE scheduled_date
+    END,
+    completed_at = CASE
+        WHEN $9::boolean AND $10::boolean THEN now()
+        WHEN $9::boolean THEN NULL
+        WHEN $7::boolean
+             AND scheduled_date IS DISTINCT FROM $8::date THEN NULL
+        ELSE completed_at
+    END,
+    planning_updated_by = $11::uuid,
     planning_updated_at = now()
-WHERE id = $8
-RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order
+WHERE id = $12
+RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order, scheduled_date, completed_at
 `
 
 type SetPinPlanningParams struct {
@@ -400,6 +427,10 @@ type SetPinPlanningParams struct {
 	PlanningCategory    string
 	SetVisitOrder       bool
 	VisitOrder          int32
+	SetScheduledDate    bool
+	ScheduledDate       *time.Time
+	SetCompleted        bool
+	Completed           bool
 	PlanningUpdatedBy   string
 	ID                  int64
 }
@@ -412,6 +443,10 @@ func (q *Queries) SetPinPlanning(ctx context.Context, arg SetPinPlanningParams) 
 		arg.PlanningCategory,
 		arg.SetVisitOrder,
 		arg.VisitOrder,
+		arg.SetScheduledDate,
+		arg.ScheduledDate,
+		arg.SetCompleted,
+		arg.Completed,
 		arg.PlanningUpdatedBy,
 		arg.ID,
 	)
@@ -430,6 +465,8 @@ func (q *Queries) SetPinPlanning(ctx context.Context, arg SetPinPlanningParams) 
 		&i.PlanningUpdatedBy,
 		&i.PlanningUpdatedAt,
 		&i.VisitOrder,
+		&i.ScheduledDate,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -438,9 +475,11 @@ const setPinState = `-- name: SetPinState :one
 UPDATE pins
 SET state = $1::pin_state,
     pinned_by = CASE WHEN $1::pin_state = 'pinned' THEN $2::uuid END,
-    pinned_at = CASE WHEN $1::pin_state = 'pinned' THEN now() END
+    pinned_at = CASE WHEN $1::pin_state = 'pinned' THEN now() END,
+    scheduled_date = CASE WHEN $1::pin_state = 'pinned' THEN scheduled_date END,
+    completed_at = CASE WHEN $1::pin_state = 'pinned' THEN completed_at END
 WHERE id = $3
-RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order
+RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order, scheduled_date, completed_at
 `
 
 type SetPinStateParams struct {
@@ -469,6 +508,8 @@ func (q *Queries) SetPinState(ctx context.Context, arg SetPinStateParams) (Pin, 
 		&i.PlanningUpdatedBy,
 		&i.PlanningUpdatedAt,
 		&i.VisitOrder,
+		&i.ScheduledDate,
+		&i.CompletedAt,
 	)
 	return i, err
 }
@@ -512,7 +553,7 @@ const upsertTracePin = `-- name: UpsertTracePin :one
 INSERT INTO pins (board_id, place_id, state, first_viewed_by)
 VALUES ($1, $2, 'trace', $3)
 ON CONFLICT (board_id, place_id) DO UPDATE SET state = pins.state
-RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order
+RETURNING id, board_id, place_id, state, first_viewed_by, pinned_by, pinned_at, created_at, bucket, planning_category, planning_updated_by, planning_updated_at, visit_order, scheduled_date, completed_at
 `
 
 type UpsertTracePinParams struct {
@@ -539,6 +580,8 @@ func (q *Queries) UpsertTracePin(ctx context.Context, arg UpsertTracePinParams) 
 		&i.PlanningUpdatedBy,
 		&i.PlanningUpdatedAt,
 		&i.VisitOrder,
+		&i.ScheduledDate,
+		&i.CompletedAt,
 	)
 	return i, err
 }

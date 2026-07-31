@@ -34,4 +34,19 @@ func TestMigrateCreatesAllTables(t *testing.T) {
 	if count != 2 {
 		t.Fatalf("places 상세 컬럼 수 = %d, want 2", count)
 	}
+
+	err = pool.QueryRow(context.Background(),
+		`SELECT count(*) FROM information_schema.columns
+		 WHERE table_schema = 'public'
+		   AND (
+		     (table_name = 'boards' AND column_name IN ('start_date', 'end_date'))
+		     OR (table_name = 'pins' AND column_name IN ('scheduled_date', 'completed_at'))
+		   )`,
+	).Scan(&count)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 4 {
+		t.Fatalf("여행 일정 컬럼 수 = %d, want 4", count)
+	}
 }

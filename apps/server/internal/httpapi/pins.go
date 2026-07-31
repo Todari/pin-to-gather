@@ -99,6 +99,8 @@ func (s *Server) buildPin(ctx context.Context, q *db.Queries, pin db.Pin, viewer
 		PlanningUpdatedBy: pin.PlanningUpdatedBy,
 		PlanningUpdatedAt: pin.PlanningUpdatedAt,
 		VisitOrder:        pin.VisitOrder,
+		ScheduledDate:     protocolDate(pin.ScheduledDate),
+		CompletedAt:       pin.CompletedAt,
 		Evaluations:       evaluations,
 		FirstViewedBy:     pin.FirstViewedBy,
 		PinnedBy:          pin.PinnedBy,
@@ -170,6 +172,8 @@ func (s *Server) handleListPins(w http.ResponseWriter, r *http.Request) {
 			PlanningUpdatedBy: row.PlanningUpdatedBy,
 			PlanningUpdatedAt: row.PlanningUpdatedAt,
 			VisitOrder:        row.VisitOrder,
+			ScheduledDate:     protocolDate(row.ScheduledDate),
+			CompletedAt:       row.CompletedAt,
 			Evaluations:       append([]protocol.PinEvaluation{}, evaluationsByPin[row.ID]...),
 			Place: protocol.Place{
 				PlaceID:     row.ExternalPlaceID,
@@ -375,7 +379,8 @@ func (s *Server) handleSetPinPlanning(w http.ResponseWriter, r *http.Request) {
 		respond.Error(w, http.StatusBadRequest, "잘못된 요청 본문입니다")
 		return
 	}
-	if body.Bucket == nil && body.Category == nil && body.VisitOrder == nil {
+	if body.Bucket == nil && body.Category == nil && body.VisitOrder == nil &&
+		body.ScheduledDate == nil && body.Completed == nil {
 		respond.Error(w, http.StatusBadRequest, "변경할 장소 분류가 필요합니다")
 		return
 	}
@@ -395,6 +400,15 @@ func (s *Server) handleSetPinPlanning(w http.ResponseWriter, r *http.Request) {
 		respond.Error(w, http.StatusBadRequest, "방문 순서는 1부터 100 사이여야 합니다")
 		return
 	}
+	var requestedDate *time.Time
+	if body.ScheduledDate != nil {
+		var err error
+		requestedDate, err = parseTripDate(*body.ScheduledDate)
+		if err != nil {
+			respond.Error(w, http.StatusBadRequest, "장소 날짜는 YYYY-MM-DD 형식이어야 합니다")
+			return
+		}
+	}
 
 	pin, ok := s.getMutablePinnedPin(w, r, "장소 분류 변경에 실패했습니다")
 	if !ok {
@@ -413,19 +427,68 @@ func (s *Server) handleSetPinPlanning(w http.ResponseWriter, r *http.Request) {
 	if body.VisitOrder != nil {
 		visitOrder = *body.VisitOrder
 	}
+	scheduledDate := pin.ScheduledDate
+	setScheduledDate := body.ScheduledDate != nil
+	scheduleChanged := false
+	if body.ScheduledDate != nil {
+		scheduledDate = requestedDate
+		scheduleChanged = !sameTripDate(pin.ScheduledDate, scheduledDate)
+	}
+	completed := body.Completed != nil && *body.Completed
+	setCompleted := body.Completed != nil
+
 	if bucket != "selected" {
 		if body.VisitOrder != nil {
 			respond.Error(w, http.StatusBadRequest, "갈 곳으로 정한 장소만 방문 순서를 바꿀 수 있습니다")
 			return
 		}
+		if scheduledDate != nil && body.ScheduledDate != nil {
+			respond.Error(w, http.StatusBadRequest, "갈 곳으로 정한 장소만 날짜에 넣을 수 있습니다")
+			return
+		}
+		if completed {
+			respond.Error(w, http.StatusBadRequest, "날짜에 넣은 갈 곳만 방문 완료할 수 있습니다")
+			return
+		}
 		// selected가 아닌 그룹으로 명시적으로 옮길 때는 이전 응답/캐시 상태와 무관하게
-		// visit_order를 항상 0으로 만든다. CASE 갱신을 생략하면 과거 방문 순서가 남는다.
+		// 방문 날짜·순서·완료 상태를 항상 비운다.
 		if body.Bucket != nil {
 			visitOrder = 0
 			setVisitOrder = true
+			scheduledDate = nil
+			setScheduledDate = true
+			completed = false
+			setCompleted = true
 		}
-	} else if visitOrder == 0 {
-		nextOrder, err := s.q.GetNextVisitOrder(r.Context(), pin.BoardID)
+	} else {
+		if scheduledDate != nil {
+			board, err := s.q.GetBoard(r.Context(), pin.BoardID)
+			if err != nil {
+				respond.Error(w, http.StatusInternalServerError, "여행 날짜 조회에 실패했습니다")
+				return
+			}
+			if board.StartDate == nil || board.EndDate == nil {
+				respond.Error(w, http.StatusConflict, "먼저 여행 시작일과 종료일을 정해주세요")
+				return
+			}
+			if scheduledDate.Before(*board.StartDate) || scheduledDate.After(*board.EndDate) {
+				respond.Error(w, http.StatusBadRequest, "여행 기간 안의 날짜를 선택해주세요")
+				return
+			}
+		}
+		if completed && scheduledDate == nil {
+			respond.Error(w, http.StatusBadRequest, "날짜에 넣은 장소만 방문 완료할 수 있습니다")
+			return
+		}
+		if scheduleChanged && body.Completed == nil {
+			completed = false
+			setCompleted = true
+		}
+	}
+	if bucket == "selected" && (visitOrder == 0 || (scheduleChanged && body.VisitOrder == nil)) {
+		nextOrder, err := s.q.GetNextVisitOrder(r.Context(), db.GetNextVisitOrderParams{
+			BoardID: pin.BoardID, ScheduledDate: scheduledDate,
+		})
 		if err != nil {
 			respond.Error(w, http.StatusInternalServerError, "방문 순서 변경에 실패했습니다")
 			return
@@ -441,6 +504,10 @@ func (s *Server) handleSetPinPlanning(w http.ResponseWriter, r *http.Request) {
 		PlanningCategory:    category,
 		SetVisitOrder:       setVisitOrder,
 		VisitOrder:          visitOrder,
+		SetScheduledDate:    setScheduledDate,
+		ScheduledDate:       scheduledDate,
+		SetCompleted:        setCompleted,
+		Completed:           completed,
 		PlanningUpdatedBy:   me.ID,
 		ID:                  pin.ID,
 	})
@@ -455,6 +522,13 @@ func (s *Server) handleSetPinPlanning(w http.ResponseWriter, r *http.Request) {
 	}
 	s.broadcastPinUpserted(pin.BoardID, out)
 	respond.JSON(w, http.StatusOK, out)
+}
+
+func sameTripDate(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.Format(tripDateLayout) == b.Format(tripDateLayout)
 }
 
 func (s *Server) handleUpsertPinEvaluation(w http.ResponseWriter, r *http.Request) {

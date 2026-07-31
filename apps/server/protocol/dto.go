@@ -21,6 +21,8 @@ type BoardMember struct {
 type Board struct {
 	ID        string        `json:"id"`
 	Title     string        `json:"title"`
+	StartDate *string       `json:"startDate,omitempty"`
+	EndDate   *string       `json:"endDate,omitempty"`
 	CreatedAt time.Time     `json:"createdAt" tstype:"string"`
 	UpdatedAt time.Time     `json:"updatedAt" tstype:"string"`
 	Members   []BoardMember `json:"members"`
@@ -55,6 +57,8 @@ type Pin struct {
 	PlanningUpdatedBy *string         `json:"planningUpdatedBy,omitempty"`
 	PlanningUpdatedAt *time.Time      `json:"planningUpdatedAt,omitempty" tstype:"string"`
 	VisitOrder        int32           `json:"visitOrder"`
+	ScheduledDate     *string         `json:"scheduledDate,omitempty"`
+	CompletedAt       *time.Time      `json:"completedAt,omitempty" tstype:"string"`
 	Evaluations       []PinEvaluation `json:"evaluations"`
 	FirstViewedBy     string          `json:"firstViewedBy"`
 	PinnedBy          *string         `json:"pinnedBy,omitempty"`
@@ -69,6 +73,11 @@ type CreateBoardRequest struct {
 	Title string `json:"title"`
 }
 
+type UpdateBoardScheduleRequest struct {
+	StartDate string `json:"startDate"`
+	EndDate   string `json:"endDate"`
+}
+
 type UpsertPinRequest struct {
 	PlaceID string `json:"placeId"`
 }
@@ -78,9 +87,11 @@ type SetPinStateRequest struct {
 }
 
 type SetPinPlanningRequest struct {
-	Bucket     *string `json:"bucket,omitempty" tstype:"'inbox' | 'candidate' | 'selected' | 'later' | 'excluded'"`
-	Category   *string `json:"category,omitempty" tstype:"'food' | 'cafe' | 'drink' | 'activity' | 'stay' | 'other'"`
-	VisitOrder *int32  `json:"visitOrder,omitempty"`
+	Bucket        *string `json:"bucket,omitempty" tstype:"'inbox' | 'candidate' | 'selected' | 'later' | 'excluded'"`
+	Category      *string `json:"category,omitempty" tstype:"'food' | 'cafe' | 'drink' | 'activity' | 'stay' | 'other'"`
+	VisitOrder    *int32  `json:"visitOrder,omitempty"`
+	ScheduledDate *string `json:"scheduledDate,omitempty"`
+	Completed     *bool   `json:"completed,omitempty"`
 }
 
 type UpsertPinEvaluationRequest struct {

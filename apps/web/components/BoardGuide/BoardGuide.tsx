@@ -24,6 +24,12 @@ const STEPS = [
     description: '갈 곳·유력 후보로 나누고 각자 의견과 메모를 남겨요.',
     color: mint,
   },
+  {
+    number: '4',
+    title: '날짜에 넣고 여행해요',
+    description: '일정에서 날짜·순서를 정하고 당일에는 다음 장소와 방문 완료를 확인해요.',
+    color: orange,
+  },
 ] as const;
 
 export interface BoardGuideProps {
@@ -113,7 +119,7 @@ export function BoardGuide({onClose}: BoardGuideProps) {
         <ol
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+            gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
             gap: 8,
             margin: '13px 0 0',
             padding: 0,

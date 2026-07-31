@@ -1,8 +1,18 @@
 'use client';
 
 import {useEffect, useMemo, useRef, useState} from 'react';
-import type {Bounds, ClientMessage, FavoriteChanged, LatLng, Pin, ServerMessage, User} from '@pin-to-gather/protocol';
+import type {
+  Board,
+  Bounds,
+  ClientMessage,
+  FavoriteChanged,
+  LatLng,
+  Pin,
+  ServerMessage,
+  User,
+} from '@pin-to-gather/protocol';
 import {
+  TypeBoardUpdated,
   TypeCursor,
   TypeFavoriteChanged,
   TypePinUpserted,
@@ -32,6 +42,8 @@ export interface UseBoardSocketOptions {
   onWelcome?: (reconnected: boolean) => void;
   /** pin_upserted 브로드캐스트 훅 — Task 4가 usePins 캐시 갱신에 소비한다. */
   onPinUpserted?: (pin: Pin) => void;
+  /** board_updated 브로드캐스트 훅 — 여행 날짜 같은 보드 설정을 실시간 반영한다. */
+  onBoardUpdated?: (board: Board) => void;
   /** favorite_changed 브로드캐스트 훅 — Task 4가 usePins 캐시 갱신에 소비한다. */
   onFavoriteChanged?: (event: FavoriteChanged) => void;
 }
@@ -79,6 +91,9 @@ function dispatchServerMessage(store: StoreApi<PresenceStore>, options: UseBoard
       break;
     case TypeSearchActivity:
       actions.applySearchActivity(message);
+      break;
+    case TypeBoardUpdated:
+      options.onBoardUpdated?.(message.board);
       break;
     case TypePinUpserted:
       options.onPinUpserted?.(message.pin);

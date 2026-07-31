@@ -21,6 +21,8 @@ type pinPayload struct {
 	Bucket           string                   `json:"bucket"`
 	PlanningCategory string                   `json:"planningCategory"`
 	VisitOrder       int32                    `json:"visitOrder"`
+	ScheduledDate    *string                  `json:"scheduledDate"`
+	CompletedAt      *time.Time               `json:"completedAt"`
 	Evaluations      []protocol.PinEvaluation `json:"evaluations"`
 	FirstViewedBy    string                   `json:"firstViewedBy"`
 	PinnedBy         *string                  `json:"pinnedBy"`
@@ -333,6 +335,86 @@ func TestPinPlanningAndEvaluations(t *testing.T) {
 	orderRes.Body.Close()
 	if planned.VisitOrder != 2 {
 		t.Fatalf("방문 순서 = %d, want 2", planned.VisitOrder)
+	}
+
+	withoutDates := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"scheduledDate":"2026-08-03"}`)
+	if withoutDates.StatusCode != http.StatusConflict {
+		t.Fatalf("보드 날짜 전 장소 배정 status = %d, want 409", withoutDates.StatusCode)
+	}
+	withoutDates.Body.Close()
+
+	boardSchedule := patchJSON(
+		t,
+		ts,
+		"/api/boards/"+boardID+"/schedule",
+		me.Token,
+		`{"startDate":"2026-08-03","endDate":"2026-08-05"}`,
+	)
+	if boardSchedule.StatusCode != http.StatusOK {
+		t.Fatalf("보드 날짜 저장 status = %d, want 200", boardSchedule.StatusCode)
+	}
+	boardSchedule.Body.Close()
+
+	scheduleRes := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"scheduledDate":"2026-08-04"}`)
+	if scheduleRes.StatusCode != http.StatusOK {
+		t.Fatalf("장소 날짜 배정 status = %d, want 200", scheduleRes.StatusCode)
+	}
+	if err := json.NewDecoder(scheduleRes.Body).Decode(&planned); err != nil {
+		t.Fatal(err)
+	}
+	scheduleRes.Body.Close()
+	if planned.ScheduledDate == nil || *planned.ScheduledDate != "2026-08-04" || planned.VisitOrder != 1 {
+		t.Fatalf("장소 날짜 배정 불일치: %+v", planned)
+	}
+
+	completeRes := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"completed":true}`)
+	if completeRes.StatusCode != http.StatusOK {
+		t.Fatalf("방문 완료 status = %d, want 200", completeRes.StatusCode)
+	}
+	if err := json.NewDecoder(completeRes.Body).Decode(&planned); err != nil {
+		t.Fatal(err)
+	}
+	completeRes.Body.Close()
+	if planned.CompletedAt == nil {
+		t.Fatalf("방문 완료 시각이 필요함: %+v", planned)
+	}
+
+	outsideRange := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"scheduledDate":"2026-08-10"}`)
+	if outsideRange.StatusCode != http.StatusBadRequest {
+		t.Fatalf("기간 밖 날짜 status = %d, want 400", outsideRange.StatusCode)
+	}
+	outsideRange.Body.Close()
+
+	resetSchedule := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"bucket":"candidate"}`)
+	var resetPlanned pinPayload
+	if err := json.NewDecoder(resetSchedule.Body).Decode(&resetPlanned); err != nil {
+		t.Fatal(err)
+	}
+	resetSchedule.Body.Close()
+	if resetPlanned.ScheduledDate != nil || resetPlanned.CompletedAt != nil || resetPlanned.VisitOrder != 0 {
+		t.Fatalf("갈 곳 해제 시 일정도 지워져야 함: %+v", resetPlanned)
+	}
+	backToSelected := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"bucket":"selected"}`)
+	backToSelected.Body.Close()
+	rescheduled := patchJSON(t, ts, pinPath+"/planning", me.Token, `{"scheduledDate":"2026-08-04","completed":true}`)
+	if rescheduled.StatusCode != http.StatusOK {
+		t.Fatalf("장소 재배정 status = %d, want 200", rescheduled.StatusCode)
+	}
+	rescheduled.Body.Close()
+	clearBoardSchedule := patchJSON(
+		t,
+		ts,
+		"/api/boards/"+boardID+"/schedule",
+		me.Token,
+		`{"startDate":"","endDate":""}`,
+	)
+	if clearBoardSchedule.StatusCode != http.StatusOK {
+		t.Fatalf("보드 날짜 지우기 status = %d, want 200", clearBoardSchedule.StatusCode)
+	}
+	clearBoardSchedule.Body.Close()
+	clearedPin := listPins(t, ts, boardID, me.Token)[0]
+	if clearedPin.ScheduledDate != nil || clearedPin.CompletedAt != nil || clearedPin.VisitOrder != 0 {
+		t.Fatalf("보드 날짜를 지우면 장소 일정도 날짜 미정으로 돌아가야 함: %+v", clearedPin)
 	}
 
 	meEvaluation := putJSON(t, ts, pinPath+"/evaluation", me.Token, `{"reaction":"want","note":"꼭 가고 싶어요"}`)

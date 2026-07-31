@@ -11,7 +11,13 @@ function makeEvaluation(reaction: PinEvaluation['reaction'], id: string): PinEva
   };
 }
 
-function makePin(id: number, bucket: Pin['bucket'], state: Pin['state'] = 'pinned', visitOrder = 0): Pin {
+function makePin(
+  id: number,
+  bucket: Pin['bucket'],
+  state: Pin['state'] = 'pinned',
+  visitOrder = 0,
+  scheduledDate?: string,
+): Pin {
   return {
     id,
     boardId: 'board-1',
@@ -26,6 +32,7 @@ function makePin(id: number, bucket: Pin['bucket'], state: Pin['state'] = 'pinne
     bucket,
     planningCategory: 'cafe',
     visitOrder,
+    scheduledDate,
     evaluations: [],
     firstViewedBy: 'user-1',
     favoriteCount: 0,
@@ -53,6 +60,17 @@ describe('countPinReactions', () => {
     ]);
 
     expect(grouped.selected.map(pin => pin.id)).toEqual([2, 3, 1]);
+  });
+
+  it('갈 곳은 날짜별로 묶은 뒤 각 날짜의 방문 순서대로 정렬한다', () => {
+    const grouped = groupPlannedPins([
+      makePin(1, 'selected', 'pinned', 1, '2026-08-04'),
+      makePin(2, 'selected', 'pinned', 2, '2026-08-03'),
+      makePin(3, 'selected', 'pinned', 1, '2026-08-03'),
+      makePin(4, 'selected', 'pinned', 1),
+    ]);
+
+    expect(grouped.selected.map(pin => pin.id)).toEqual([3, 2, 1, 4]);
   });
 });
 

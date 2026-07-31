@@ -1,5 +1,6 @@
-import {useQuery} from '@tanstack/react-query';
-import type {Board} from '@pin-to-gather/protocol';
+import {useCallback} from 'react';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
+import type {Board, UpdateBoardScheduleRequest} from '@pin-to-gather/protocol';
 import {apiFetch, ApiError} from '@/lib/api';
 
 export function boardQueryKey(boardUuid: string) {
@@ -8,7 +9,8 @@ export function boardQueryKey(boardUuid: string) {
 
 /** 보드 상세를 로드한다. 404(없는 보드)는 재시도하지 않는다. */
 export function useBoard(boardUuid: string) {
-  return useQuery({
+  const queryClient = useQueryClient();
+  const query = useQuery({
     queryKey: boardQueryKey(boardUuid),
     queryFn: () => apiFetch<Board>(`/api/boards/${boardUuid}`),
     retry: (failureCount, error) => {
@@ -16,4 +18,29 @@ export function useBoard(boardUuid: string) {
       return failureCount < 1;
     },
   });
+
+  const upsertBoard = useCallback(
+    (board: Board) => {
+      queryClient.setQueryData(boardQueryKey(boardUuid), board);
+    },
+    [boardUuid, queryClient],
+  );
+
+  const updateSchedule = useCallback(
+    async (schedule: UpdateBoardScheduleRequest) => {
+      const board = await apiFetch<Board>(`/api/boards/${boardUuid}/schedule`, {
+        method: 'PATCH',
+        body: JSON.stringify(schedule),
+      });
+      upsertBoard(board);
+      return board;
+    },
+    [boardUuid, upsertBoard],
+  );
+
+  const revalidate = useCallback(async () => {
+    await queryClient.invalidateQueries({queryKey: boardQueryKey(boardUuid), exact: true, refetchType: 'active'});
+  }, [boardUuid, queryClient]);
+
+  return {...query, upsertBoard, updateSchedule, revalidate};
 }

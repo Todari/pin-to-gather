@@ -1,6 +1,7 @@
 import type {Metadata, Viewport} from 'next';
 import localFont from 'next/font/local';
 import ClientProvider from './ClientProvider';
+import './globals.css';
 
 const SITE_URL = 'https://pintogather.todari.dev';
 const DESCRIPTION =
@@ -66,7 +67,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko">
+    <html lang="ko" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable}`}>
         <ClientProvider>{children}</ClientProvider>
       </body>

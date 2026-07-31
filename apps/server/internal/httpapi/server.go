@@ -77,6 +77,7 @@ func (s *Server) Router() http.Handler {
 			})
 			r.Post("/boards", s.handleCreateBoard)
 			r.Get("/boards/{boardID}", s.handleGetBoard)
+			r.Patch("/boards/{boardID}/schedule", s.handleSetBoardSchedule)
 			r.Get("/boards/{boardID}/search", s.handleSearch)
 			r.Get("/boards/{boardID}/pins", s.handleListPins)
 			r.Post("/boards/{boardID}/pins", s.handleUpsertPin)
