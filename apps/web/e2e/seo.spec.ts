@@ -23,7 +23,7 @@ test('랜딩 SEO 메타데이터와 구조화 데이터가 제공된다', async 
 });
 
 test('robots·sitemap·공유 이미지·브랜드 아이콘이 검색엔진과 링크 공유에 제공된다', async ({request}) => {
-  const [robots, sitemap, openGraphImage, favicon, icon, appleIcon, manifest] = await Promise.all([
+  const [robots, sitemap, openGraphImage, favicon, icon, appleIcon, manifest, llms] = await Promise.all([
     request.get('/robots.txt'),
     request.get('/sitemap.xml'),
     request.get('/opengraph-image'),
@@ -31,6 +31,7 @@ test('robots·sitemap·공유 이미지·브랜드 아이콘이 검색엔진과 
     request.get('/icon.svg'),
     request.get('/apple-icon.png'),
     request.get('/manifest.webmanifest'),
+    request.get('/llms.txt'),
   ]);
 
   expect(robots.ok()).toBe(true);
@@ -55,4 +56,8 @@ test('robots·sitemap·공유 이미지·브랜드 아이콘이 검색엔진과 
   const manifestBody = (await manifest.json()) as {name?: string; icons?: unknown[]};
   expect(manifestBody.name).toContain('핀투게더');
   expect(manifestBody.icons).toHaveLength(2);
+
+  expect(llms.ok()).toBe(true);
+  expect(llms.headers()['content-type']).toContain('text/plain');
+  expect(await llms.text()).toContain('# 핀투게더 (Pin To Gather)');
 });
