@@ -1,119 +1,158 @@
-# 핀투게더 (Pin-to-Gather)
+<div align="center">
+  <img src="apps/web/app/icon.svg" width="96" alt="핀투게더 로고" />
 
-핀투게더는 가입 없이 지도 링크를 공유하고, 여러 사람이 장소를 모아 평가한 뒤 이번에 갈 곳과
-후보군을 함께 만드는 서비스입니다. 한 장소만 뽑는 투표가 아니라 식사·카페·놀거리처럼 여러
-장소를 동시에 결정할 수 있습니다.
+# 핀투게더
 
-## 기술 스택
+**친구들과 장소를 모으고 함께 결정하는 실시간 여행 계획 지도**
 
-Next.js, React, TypeScript, NaverMaps, WebSocket, Emotion, Turborepo, pnpm
+가입 없이 지도 링크를 공유하고 맛집·카페·관광지를 모아 이번에 갈 곳, 유력 후보와 날짜별 일정을
+함께 정할 수 있습니다.
 
-## 배포
+[서비스 이용하기](https://pintogather.todari.dev) ·
+[문제 제보](https://github.com/Todari/pin-to-gather/issues)
 
-- 웹: [https://pintogather.todari.dev](https://pintogather.todari.dev) (Vercel)
-- API·WebSocket: [https://api.pintogather.todari.dev](https://api.pintogather.todari.dev) (EC2, Nginx, Docker)
-- 데이터베이스: EC2 내부 전용 PostgreSQL 16
+</div>
 
-EC2 배포용 이미지·Compose·Nginx 설정은 `deploy/ec2`에 있습니다. 서버는 로컬 호스트 포트에만
-바인딩하고 외부 요청은 TLS가 적용된 Nginx를 통해 전달합니다.
+![핀투게더 미리보기](https://pintogather.todari.dev/opengraph-image)
 
-## 주요 기능
+## 왜 핀투게더인가요?
 
-- **익명 공유 보드**: 가입 없이 보드를 만들고 UUID 링크로 바로 참여합니다.
-- **장소 검색**: 네이버 지역검색 결과를 최대 5개까지 확인합니다.
-- **실시간 presence**: 참여자, 지도 뷰포트, 커서, 검색 활동을 공유합니다.
-- **장소 수집**: 상세를 확인한 장소는 흔적으로 남고, 함께 평가할 장소는 보드에 담습니다.
-- **후보 그룹**: 장소를 수집함·유력 후보·갈 곳·다음 기회·제외로 분류합니다.
-- **방문 카테고리**: 식사·카페·술·놀거리·숙소·기타로 여러 방문 목적을 구성합니다.
-- **공동 평가**: 참여자마다 가고 싶어요·괜찮아요·이번엔 어려워요와 한 줄 메모를 남깁니다.
-- **공동 즐겨찾기**: 참여자별 즐겨찾기와 전체 카운트를 실시간으로 동기화합니다.
-- **날짜별 일정**: 여행 기간을 정하고 갈 곳을 날짜별로 배치해 방문 순서를 함께 조정합니다.
-- **여행 중 모드**: 오늘 진행률·다음 장소·네이버 길찾기·방문 완료를 실시간으로 공유합니다.
+여러 명이 여행 장소를 정할 때는 메신저에 지도 링크가 흩어지고, 한 번의 투표로는 식사·카페·놀거리처럼
+여러 목적의 장소를 동시에 결정하기 어렵습니다. 핀투게더는 검색부터 후보 정리, 의견 공유와 일정 배치까지
+하나의 실시간 지도에서 이어줍니다.
 
-AI 추천은 현재 V1 범위에 포함되지 않으며, 공유 핀과 일정 데이터를 기반으로 확장할 예정입니다.
+## 핵심 기능
 
-## 설치 및 실행
+| 기능           | 설명                                                               |
+| -------------- | ------------------------------------------------------------------ |
+| 익명 공유 보드 | 가입 없이 보드를 만들고 UUID 링크로 바로 참여합니다.               |
+| 실시간 지도    | 참여자, 지도 뷰포트, 커서와 검색 활동을 WebSocket으로 공유합니다.  |
+| 장소 검색·수집 | 네이버 지역검색 결과를 확인하고 함께 볼 장소를 지도에 담습니다.    |
+| 후보 그룹      | 수집함·유력 후보·갈 곳·다음 기회·제외로 장소를 분류합니다.         |
+| 공동 평가      | 참여자별 의견, 한 줄 메모와 즐겨찾기 수를 실시간으로 동기화합니다. |
+| 날짜별 일정    | 여행 기간을 정하고 장소를 날짜별 방문 순서에 맞게 배치합니다.      |
+| 여행 중 모드   | 오늘 진행률, 다음 장소, 길찾기와 방문 완료 상태를 함께 봅니다.     |
+
+## 사용 흐름
+
+1. 보드를 만들고 발급된 링크를 친구들에게 공유합니다.
+2. 네이버 지도에서 장소를 검색하거나 지도 위 장소를 살펴봅니다.
+3. 마음에 드는 장소를 보드에 담고 후보 그룹과 방문 카테고리를 정합니다.
+4. 각자 의견·메모·즐겨찾기를 남기며 갈 곳을 좁힙니다.
+5. 여행 날짜별로 장소와 방문 순서를 배치합니다.
+6. 여행 중에는 오늘 모드에서 다음 장소와 방문 완료 상태를 공유합니다.
+
+## 기술 구성
+
+| 영역           | 기술                                                      |
+| -------------- | --------------------------------------------------------- |
+| Web            | Next.js 15, React 18, TypeScript, TanStack Query, Zustand |
+| Map            | Naver Maps JavaScript API, Naver Local Search API         |
+| Server         | Go, WebSocket, sqlc                                       |
+| Database       | PostgreSQL 16                                             |
+| Contract       | Go DTO에서 생성하는 공유 TypeScript 프로토콜              |
+| Test           | Go test, Vitest, Playwright                               |
+| Infrastructure | Vercel, AWS EC2, Docker Compose, Nginx                    |
+
+```text
+브라우저 ── HTTPS ── Next.js Web (Vercel)
+   │
+   ├─ REST ─────┐
+   └─ WebSocket ┤
+                ▼
+        Go API (EC2, Nginx)
+                │
+                ├─ PostgreSQL
+                └─ Naver Local Search API
+```
+
+## 저장소 구조
+
+```text
+.
+├── apps
+│   ├── web                 # Next.js 웹 애플리케이션과 E2E
+│   └── server              # Go REST·WebSocket 서버와 DB 마이그레이션
+├── packages
+│   ├── protocol            # Go에서 생성하는 공유 TypeScript 프로토콜
+│   ├── ui                  # 공용 UI 컴포넌트
+│   ├── eslint-config       # 공용 ESLint 설정
+│   └── typescript-config   # 공용 TypeScript 설정
+├── deploy
+│   └── ec2                 # 프로덕션 Docker Compose·Nginx 설정
+└── docs                    # 리빌드 설계와 구현 기록
+```
+
+> 현재 운영 서비스와 이 문서는 `feature/rebuild-3` 계열의 리빌드 코드를 기준으로 합니다.
+
+## 로컬 개발
 
 ### 요구 사항
 
 - Node.js 20.15.1 이상
 - pnpm 9
 - Go 1.25.7 이상
-- Docker
+- Docker와 Docker Compose
 
-### 설치
+### 설치와 실행
 
-```sh
-git clone https://github.com/Todari/pin-to-gather.git
-cd pin-to-gather
+```bash
+corepack enable
+corepack prepare pnpm@9.0.0 --activate
 pnpm install
-```
 
-### 개발 서버 실행
-
-```sh
 docker compose up -d
 cp apps/server/.env.example apps/server/.env
 cp apps/web/.env.example apps/web/.env.local
 pnpm dev
 ```
 
-실제 장소 검색은 `apps/server/.env`의 `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`, 지도 렌더링은
-`apps/web/.env.local`의 `NEXT_PUBLIC_NCP_CLIENT_ID`가 필요합니다.
+실제 장소 검색에는 서버의 `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`, 지도 렌더링에는 웹의
+`NEXT_PUBLIC_NCP_CLIENT_ID`가 필요합니다. 실제 값은 저장소에 커밋하지 마세요.
 
-### 빌드
+## 검증
 
-```sh
+```bash
 pnpm build
+pnpm --filter web check-types
+pnpm --filter web test
 ```
 
-### E2E 테스트
+### E2E
 
-기본 Playwright E2E는 전용 포트에서 웹·API·네이버 지역검색 페이크 서버를 자동으로 실행하고,
-네이버 지도 SDK를 브라우저 스텁으로 대체합니다. 실서비스 키 없이도 보드 생성부터 두 사용자
-presence, 검색, 두 장소의 후보 그룹화, 평가·메모·날짜별 일정·방문 완료 동기화, 재연결 정합성,
-모바일 조작부와 오류 토스트까지 검증하며 CI에서도 같은 테스트를 실행합니다.
+기본 Playwright E2E는 웹·API·네이버 지역검색 페이크 서버를 전용 포트에서 실행하고 지도 SDK를
+브라우저 스텁으로 대체합니다. 실서비스 키 없이도 보드 생성, 두 사용자 presence, 장소 검색과 후보
+그룹화, 평가·메모·일정·방문 완료 동기화, 재연결 정합성과 SEO 메타데이터를 검증합니다.
 
-1. `docker compose up -d`로 Postgres를 실행합니다.
-2. 최초 1회 `pnpm --filter web exec playwright install chromium`을 실행합니다.
-3. `pnpm --filter web e2e`를 실행합니다.
+```bash
+docker compose up -d
+pnpm --filter web exec playwright install chromium # 최초 1회
+pnpm --filter web e2e
+```
 
-실제 NCP 지도 SDK까지 확인하려면 키를 전달해 아래 명령을 실행합니다. 장소 검색은 이 경우에도
-결정적인 테스트 결과를 위해 페이크 서버를 사용합니다.
+실제 NCP 지도 SDK 또는 배포 환경을 확인할 때는 다음 옵션을 사용합니다.
 
-```sh
+```bash
 NEXT_PUBLIC_NCP_CLIENT_ID=발급받은키 pnpm --filter web e2e:real-map
-```
 
-배포된 환경의 API·WebSocket·두 사용자 동기화를 직접 확인하려면 로컬 서버 대신 원격 URL을
-지정합니다. 실제 지도까지 검증할 때는 `E2E_REAL_NCP_MAP=1`을 함께 전달합니다.
-
-```sh
 E2E_REMOTE=1 \
 PLAYWRIGHT_BASE_URL=https://pintogather.todari.dev \
 pnpm --filter web e2e
 ```
 
-NCP Maps 애플리케이션의 Web Service URL에는 프로덕션 웹 도메인을 별도로 허용해야 합니다.
+## 배포
 
-## 디렉토리 구조
+- Web: [pintogather.todari.dev](https://pintogather.todari.dev) — Vercel
+- API·WebSocket: [api.pintogather.todari.dev](https://api.pintogather.todari.dev) — EC2, Nginx, Docker
+- Database: EC2 내부 전용 PostgreSQL 16
 
-- `apps/server`: Go API·WebSocket 서버
-- `apps/web`: 메인 웹 애플리케이션
-- `packages/protocol`: Go에서 생성되는 공유 TypeScript 프로토콜
-- `packages/ui`: 공통 UI 컴포넌트 라이브러리
-- `packages/eslint-config`: ESLint 설정
-- `packages/typescript-config`: TypeScript 설정
+서버는 로컬 호스트 포트에만 바인딩하고, 외부 API·WebSocket 요청은 TLS가 적용된 Nginx를 통해
+전달합니다.
 
-## 기여 방법
+## 검색 노출 정책
 
-1. 이슈를 생성합니다.
-2. 이 저장소를 포크합니다.
-3. 새로운 브랜치를 생성합니다. (`git checkout -b feature/#{이슈번호}`)
-4. 변경 사항을 커밋합니다. (`git commit -am 'Add new feature'`)
-5. 브랜치에 푸시합니다. (`git push origin feature/#{이슈번호}`)
-6. dev 브랜치로 Pull Request를 생성합니다.
-
-## 문의
-
-질문이나 제안 사항이 있으시면 [이슈](https://github.com/Todari/pin-to-gather/issues) 페이지를 통해 문의해 주세요.
+- 검색 대상은 공개 랜딩 한 페이지이며 공유 보드 UUID는 sitemap에 넣지 않습니다.
+- 공유 보드에는 `noindex`, `nofollow`, `noarchive`, `nosnippet`을 적용합니다.
+- 대표 주소는 `https://pintogather.todari.dev`이며 홈은 이 주소를 canonical로 사용합니다.
+- `robots.txt`, `sitemap.xml`, Open Graph 이미지, WebSite·WebApplication JSON-LD, PWA manifest와
+  `llms.txt`를 제공합니다.
