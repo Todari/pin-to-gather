@@ -1,8 +1,10 @@
 'use client';
-
 import {DesignProvider} from '@pin-to-gather/ui';
-import {QueryClientProvider, QueryClient} from '@tanstack/react-query';
+import {MutationCache, QueryCache, QueryClientProvider, QueryClient} from '@tanstack/react-query';
 import {useState} from 'react';
+import {ToastViewport} from '@/components/ToastViewport/ToastViewport';
+import {ApiError} from '@/lib/httpError';
+import {showErrorToast} from '@/lib/toast';
 
 export default function ClientProvider({
   children,
@@ -11,6 +13,15 @@ export default function ClientProvider({
 }>) {
   const [client] = useState(
     new QueryClient({
+      queryCache: new QueryCache({
+        onError: error => {
+          if (error instanceof ApiError && error.status === 404) return;
+          showErrorToast(error);
+        },
+      }),
+      mutationCache: new MutationCache({
+        onError: error => showErrorToast(error),
+      }),
       defaultOptions: {
         queries: {
           refetchOnWindowFocus: false, // 윈도우가 다시 포커스되었을때 데이터를 refetch
@@ -23,8 +34,10 @@ export default function ClientProvider({
 
   return (
     <QueryClientProvider client={client}>
-      <DesignProvider>{children}</DesignProvider>
-      {/* <ReactQueryDevtools initialIsOpen={false} /> */}
+      <DesignProvider injectGlobalStyles={false}>
+        {children}
+        <ToastViewport />
+      </DesignProvider>
     </QueryClientProvider>
   );
 }

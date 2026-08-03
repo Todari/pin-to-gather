@@ -1,7 +1,7 @@
+/** @jsxImportSource @emotion/react */
+import {Text} from '@components/Text';
+import {useTheme} from '@theme/DesignProvider';
 import React, {forwardRef, useEffect, useImperativeHandle, useRef, useState} from 'react';
-
-import {Text} from '../Text/Text';
-import {useTheme} from '../../theme/DesignProvider';
 
 import {
   inputBoxStyle,
@@ -69,7 +69,7 @@ export const Input: React.FC<InputProps> = forwardRef<HTMLInputElement, InputPro
           ref={inputRef}
           value={value}
           onChange={onChange}
-          placeholder={hasFocus ? placeholder : labelText}
+          placeholder={hasFocus ? placeholder : (labelText ?? placeholder)}
           autoFocus={autoFocus}
           {...htmlProps}
         />

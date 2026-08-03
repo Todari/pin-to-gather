@@ -1,9 +1,9 @@
-import {useTheme} from '../../theme/DesignProvider';
-import VStack from '../Stack/VStack';
-import HStack from '../Stack/HStack';
-
+/** @jsxImportSource @emotion/react */
 import {fixedBottomCTAStyle} from './FixedBottomCTA.style';
+import {HStack, VStack} from '../Stack';
 import {FixedBottomCTAProps} from './FixedBottomCTA.type';
+
+import {useTheme} from '@theme/DesignProvider';
 
 export const FixedBottomCTA = ({children, direction = 'column'}: FixedBottomCTAProps) => {
   const {theme} = useTheme();

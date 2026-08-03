@@ -4,7 +4,11 @@
     "jsxImportSource": "@emotion/react",
     "baseUrl": ".",
     "paths": {
-      "_ui/*": ["src/*"]
+      "@/": ["src/"],
+      "@components/*": ["src/components/*"],
+      "@token/*": ["src/token/*"],
+      "@theme/*": ["src/theme/*"],
+      "@utils/*": ["src/utils/*"]
     }
   },
   "include": ["."],

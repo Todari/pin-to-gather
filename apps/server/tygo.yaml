@@ -1,0 +1,7 @@
+packages:
+  - path: "github.com/Todari/pin-to-gather/apps/server/protocol"
+    output_path: "../../packages/protocol/src/generated.ts"
+    indent: "  "
+    frontmatter: |
+      // 자동 생성 파일 — 수정 금지. 정본: apps/server/protocol/protocol.go
+      // 재생성: pnpm --filter server generate

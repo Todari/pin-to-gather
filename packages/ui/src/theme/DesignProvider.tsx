@@ -1,11 +1,10 @@
 import React, {createContext, useContext, useState, ReactNode} from 'react';
 import {Global} from '@emotion/react';
 
-import {COLORS} from '../token/colors';
-import {TYPOGRAPHY} from '../token/typography';
-
 import {Theme} from './theme.type';
 import {GlobalStyle} from './GlobalStyle';
+import {COLORS} from '@token/colors';
+import {TYPOGRAPHY} from '@token/typography';
 
 interface ThemeContextProps {
   theme: Theme;
@@ -18,12 +17,14 @@ const defaultTheme: Theme = {
 
 const ThemeContext = createContext<ThemeContextProps | undefined>(undefined);
 
-export const DesignProvider: React.FC<{children: ReactNode}> = ({children}) => {
+export const DesignProvider: React.FC<{children: ReactNode; injectGlobalStyles?: boolean}> = ({
+  children,
+  injectGlobalStyles = true,
+}) => {
   const [theme] = useState<Theme>(defaultTheme);
-
   return (
     <ThemeContext.Provider value={{theme}}>
-      <Global styles={GlobalStyle} />
+      {injectGlobalStyles ? <Global styles={GlobalStyle} /> : null}
       {children}
     </ThemeContext.Provider>
   );

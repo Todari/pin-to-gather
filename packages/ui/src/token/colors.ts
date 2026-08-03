@@ -64,6 +64,19 @@ const PRIMITIVE_COLORS = {
 
 type Color = string;
 
+/** 지도 좌표와 필드 노트에서 가져온 핀투게더 전용 고채도 팔레트. */
+export const PIN_COLORS = {
+  ink: '#13221D',
+  canvas: '#F7F3E8',
+  cobalt: '#3558F4',
+  mint: '#4BE0B5',
+  orange: '#FF7043',
+  butter: '#FFE36E',
+  sky: '#72CCFF',
+  muted: '#D9D3C4',
+  white: '#FFFFFF',
+} as const;
+
 export type ColorKeys =
   | 'white'
   | 'black'
@@ -88,26 +101,26 @@ export type ColorTokens = Record<ColorKeys, Color>;
 
 // TODO: (@soha) 대괄호 사용에 대해 논의
 export const COLORS: ColorTokens = {
-  white: PRIMITIVE_COLORS.white,
-  black: PRIMITIVE_COLORS.gray[700],
+  white: PIN_COLORS.white,
+  black: PIN_COLORS.ink,
 
-  primary: PRIMITIVE_COLORS.purple[300],
-  onPrimary: PRIMITIVE_COLORS.white,
-  secondary: PRIMITIVE_COLORS.purple[50],
-  onSecondary: PRIMITIVE_COLORS.purple[600],
-  tertiary: PRIMITIVE_COLORS.gray[200],
-  onTertiary: PRIMITIVE_COLORS.gray[700],
+  primary: PIN_COLORS.cobalt,
+  onPrimary: PIN_COLORS.white,
+  secondary: PIN_COLORS.mint,
+  onSecondary: PIN_COLORS.ink,
+  tertiary: PIN_COLORS.orange,
+  onTertiary: PIN_COLORS.ink,
 
-  gray: PRIMITIVE_COLORS.gray[400],
-  darkGray: PRIMITIVE_COLORS.gray[500],
-  grayContainer: PRIMITIVE_COLORS.gray[100],
-  lightGrayContainer: PRIMITIVE_COLORS.gray[50],
+  gray: '#9B96A2',
+  darkGray: '#625D6B',
+  grayContainer: PIN_COLORS.white,
+  lightGrayContainer: PIN_COLORS.canvas,
 
-  error: PRIMITIVE_COLORS.pink[200],
-  errorContainer: PRIMITIVE_COLORS.pink[50],
-  onErrorContainer: PRIMITIVE_COLORS.pink[300],
-  warn: PRIMITIVE_COLORS.yellow[400],
-  complete: PRIMITIVE_COLORS.green[300],
+  error: '#C30058',
+  errorContainer: '#FFE1EC',
+  onErrorContainer: '#8A003E',
+  warn: PIN_COLORS.butter,
+  complete: PIN_COLORS.mint,
 
   kakao: '#FEE500',
   onKakao: '#181600',

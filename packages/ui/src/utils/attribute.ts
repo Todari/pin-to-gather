@@ -1,5 +1,3 @@
-// type Unit = null | 'px' | '%' | 'em' | 'rem' | 'vh' | 'vw';
-
 const checkStringUnit = (value?: string) => {
   if (!value) return '';
   if (value.includes('%')) return '%';

@@ -1,17 +1,8 @@
 {
   "extends": "@pin-to-gather/typescript-config/nextjs.json",
   "compilerOptions": {
-    "jsxImportSource": "@emotion/react",
-    "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "@api/*": ["./api/*"],
-      "@app/*": ["./app/*"],
-      "@components/*": ["./components/*"],
-      "@constants/*": ["./constants/*"],
-      "@hooks/*": ["./hooks/*"],
-      "@type/*": ["./type/*"],
-      "@utils/*": ["./utils/*"]
+      "@/*": ["./*"]
     },
     "plugins": [
       {
@@ -19,6 +10,6 @@
       }
     ]
   },
-  "include": ["**/*.ts", "**/*.tsx", "next-env.d.ts", "next.config.js", ".next/types/**/*.ts", "../packages/ui"],
+  "include": ["**/*.ts", "**/*.tsx", "next-env.d.ts", "next.config.js", ".next/types/**/*.ts"],
   "exclude": ["node_modules"]
 }

@@ -5,8 +5,6 @@ export default defineConfig(options => ({
   format: ['cjs', 'esm'],
   dts: true,
   sourcemap: true,
-  external: ['react', 'react-dom'],
-  minify: true,
-  clean: true,
+  external: ['react'],
   ...options,
 }));

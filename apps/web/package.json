@@ -9,26 +9,30 @@
     "start": "next start",
     "lint": "next lint --max-warnings 0",
     "format": "prettier --write \"**/*.{ts,tsx,md}\"",
-    "check-types": "tsc --noEmit"
+    "check-types": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "e2e:real-map": "E2E_REAL_NCP_MAP=1 playwright test"
   },
   "dependencies": {
-    "@emotion/react": "^11.14.0",
+    "@pin-to-gather/protocol": "workspace:*",
     "@pin-to-gather/ui": "workspace:*",
     "@tanstack/react-query": "^5.66.3",
-    "axios": "^1.7.9",
-    "next": "^15.1.6",
+    "next": "^15.5.21",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "socket.io": "^4.8.1"
+    "zustand": "^5.0.3"
   },
   "devDependencies": {
     "@pin-to-gather/eslint-config": "workspace:*",
     "@pin-to-gather/typescript-config": "workspace:*",
+    "@playwright/test": "^1.62.0",
     "@types/navermaps": "^3.7.8",
     "@types/node": "^22",
     "@types/react": "18.3.1",
     "@types/react-dom": "18.3.1",
     "eslint": "^9.20.0",
-    "typescript": "5.7.3"
+    "typescript": "5.7.3",
+    "vitest": "^3.0.5"
   }
 }

@@ -1,9 +1,10 @@
-import React, {forwardRef, useImperativeHandle, useRef} from 'react';
+/** @jsxImportSource @emotion/react */
 
-import {useTheme} from '../../theme/DesignProvider';
+import React, {forwardRef, useImperativeHandle, useRef} from 'react';
 
 import {buttonContentStyle, buttonStyle} from './Button.style';
 import {ButtonProps} from './Button.type';
+import {useTheme} from '@theme/DesignProvider';
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
