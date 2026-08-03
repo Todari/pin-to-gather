@@ -147,7 +147,7 @@ pnpm --filter web e2e
 - Database: EC2 내부 전용 PostgreSQL 16
 
 서버는 로컬 호스트 포트에만 바인딩하고, 외부 API·WebSocket 요청은 TLS가 적용된 Nginx를 통해
-전달합니다.
+전달합니다. API 배포는 `deploy/ec2`의 Dockerfile과 Compose 설정을 사용해 수동으로 진행합니다.
 
 ## 검색 노출 정책
 
