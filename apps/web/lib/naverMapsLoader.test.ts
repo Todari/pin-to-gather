@@ -57,13 +57,13 @@ function stubDocument() {
 describe('buildNaverMapsScriptUrl', () => {
   it('ncpClientId로 스크립트 URL을 조립한다', () => {
     expect(buildNaverMapsScriptUrl('abc123')).toBe(
-      'https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=abc123&callback=ptgNaverMapsReady',
+      'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=abc123&callback=ptgNaverMapsReady',
     );
   });
 
   it('URL에 안전하지 않은 문자가 섞인 키는 인코딩한다', () => {
     expect(buildNaverMapsScriptUrl('a b&c')).toBe(
-      'https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=a%20b%26c&callback=ptgNaverMapsReady',
+      'https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=a%20b%26c&callback=ptgNaverMapsReady',
     );
   });
 });

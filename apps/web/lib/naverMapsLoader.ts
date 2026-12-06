@@ -43,10 +43,10 @@ export function subscribeNaverMapsAuthFailure(listener: AuthFailureListener): ()
   return () => authFailureListeners.delete(listener);
 }
 
-/** 기존 AI NAVER API Web Dynamic Map Client ID로 스크립트 URL을 조립한다. */
+/** NCP Maps(신규) Dynamic Map Client ID로 스크립트 URL을 조립한다. 구 AI NAVER API용 ncpClientId 파라미터는 인증이 거부된다. */
 export function buildNaverMapsScriptUrl(ncpClientId: string): string {
   return (
-    `https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=${encodeURIComponent(ncpClientId)}` +
+    `https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId=${encodeURIComponent(ncpClientId)}` +
     `&callback=${NAVER_MAPS_READY_CALLBACK}`
   );
 }
